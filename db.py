@@ -1,0 +1,81 @@
+"""База бота (SQLite). Таблицы: users (люди), kv (флажки и настройки), events (что люди делали).
+Дополнительные модули (например, launch.py) создают свои таблицы сами в своём setup()."""
+import sqlite3
+import time
+from contextlib import contextmanager
+
+import config
+
+
+@contextmanager
+def conn():
+    c = sqlite3.connect(config.DB_PATH)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
+
+
+def init():
+    with conn() as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY, name TEXT, username TEXT, src TEXT,
+            joined INTEGER, last_seen INTEGER, blocked INTEGER DEFAULT 0)""")
+        c.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)")
+        c.execute("CREATE TABLE IF NOT EXISTS events (user_id INTEGER, ev TEXT, extra TEXT, at INTEGER)")
+
+
+def touch_user(uid, name, username, src=""):
+    """Записывает человека. Возвращает True, если он новый."""
+    now = int(time.time())
+    with conn() as c:
+        row = c.execute("SELECT user_id FROM users WHERE user_id=?", (uid,)).fetchone()
+        if row:
+            c.execute("UPDATE users SET name=?, username=?, last_seen=?, blocked=0 WHERE user_id=?",
+                      (name, username, now, uid))
+            return False
+        c.execute("INSERT INTO users (user_id, name, username, src, joined, last_seen) VALUES (?,?,?,?,?,?)",
+                  (uid, name, username, src or "direct", now, now))
+        return True
+
+
+def user(uid):
+    with conn() as c:
+        r = c.execute("SELECT user_id, name, username, src, joined FROM users WHERE user_id=?", (uid,)).fetchone()
+    return dict(r) if r else None
+
+
+def active_ids():
+    with conn() as c:
+        return [r[0] for r in c.execute("SELECT user_id FROM users WHERE COALESCE(blocked,0)=0").fetchall()]
+
+
+def set_blocked(uid):
+    with conn() as c:
+        c.execute("UPDATE users SET blocked=1 WHERE user_id=?", (uid,))
+
+
+def stats():
+    week = int(time.time()) - 7 * 86400
+    with conn() as c:
+        total = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        new = c.execute("SELECT COUNT(*) FROM users WHERE joined>=?", (week,)).fetchone()[0]
+        src = [tuple(r) for r in c.execute("SELECT src, COUNT(*) FROM users GROUP BY src ORDER BY 2 DESC LIMIT 10").fetchall()]
+    return total, new, src
+
+
+def kv(key, value=None):
+    """kv("ключ") читает, kv("ключ", "значение") записывает."""
+    with conn() as c:
+        if value is None:
+            r = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+            return r[0] if r else None
+        c.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?,?)", (key, str(value)))
+        return value
+
+
+def log_ev(uid, ev, extra=""):
+    with conn() as c:
+        c.execute("INSERT INTO events (user_id, ev, extra, at) VALUES (?,?,?,?)", (uid, ev, extra, int(time.time())))
