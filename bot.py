@@ -6,6 +6,7 @@ import asyncio
 import html
 import logging
 import os
+import re
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -40,13 +41,13 @@ def main_button():
 
 
 def menu_buttons():
-    b = [main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_ASK, T.BTN_CABINET, T.BTN_CONTACTS, T.BTN_ADMIN]
+    b = [T.BTN_KARTA, main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_ASK, T.BTN_CABINET, T.BTN_CONTACTS, T.BTN_ADMIN]
     return set(b)
 
 
 def kb_bottom(uid):
     """Нижнее меню: широкая главная кнопка сверху, дальше по 2 в ряд. Админам ещё «Управление»."""
-    rows = [[main_button()], [T.BTN_PRODUCTS, T.BTN_ASK], [T.BTN_CABINET, T.BTN_CONTACTS]]
+    rows = [[T.BTN_KARTA], [main_button(), T.BTN_PRODUCTS], [T.BTN_ASK, T.BTN_CABINET], [T.BTN_CONTACTS]]
     if config.is_admin(uid):
         rows.append([T.BTN_ADMIN])
     return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True)
@@ -177,6 +178,9 @@ async def after_start(context, chat_id, uid, src, is_new):
     """Что делать после старта (и после подписки на канал): подарок новым и раздел по метке ?start=..."""
     if (is_new or src == "gift") and T.GIFT_FILE:
         await send_gift(context.bot, chat_id, uid)
+    if is_new and src != "karta":
+        await context.bot.send_message(chat_id, T.KARTA_OFFER.format(year=T.KARTA_YEAR), parse_mode=HTML,
+                                       reply_markup=kb([[(T.BTN_KARTA_GO, "karta")]]))
     # Метка ?start=... может сразу открывать раздел: ?start=p1 → продукт p1, ?start=ask → вопрос, ?start=about
     if launch and await launch.on_start(context, chat_id, uid, src):
         pass  # продажи: карточка запуска, воронка-магнит или тест по метке
@@ -186,6 +190,8 @@ async def after_start(context, chat_id, uid, src, is_new):
         await ask_start(chat_id, context, uid)
     elif src == "about":
         await show_about(chat_id, context, uid)
+    elif src == "karta":
+        await karta_start(chat_id, context, uid)
 
 
 async def send_gift(bot, chat_id, uid):
@@ -292,6 +298,49 @@ async def show_admin(chat_id, context, edit_msg=None):
     await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=markup)
 
 
+# ================== подарок: что принесёт год (карта года по дате рождения) ==================
+
+def karta_number(day, month, year=None):
+    """День + месяц + сумма цифр года; больше 22 → вычитаем 22. Результат 1..22 (22 = Шут)."""
+    n = day + month + sum(int(c) for c in str(year or T.KARTA_YEAR))
+    while n > 22:
+        n -= 22
+    return n
+
+
+def parse_date(text):
+    m = re.search(r"(\d{1,2})\D+(\d{1,2})\D+(\d{4})", text or "")
+    if not m:
+        return None
+    try:
+        d = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    return d if 1900 <= d.year <= datetime.now().year else None
+
+
+async def karta_start(chat_id, context, uid, other=False):
+    state(uid, "karta")
+    db.log_ev(uid, "karta_open")
+    text = T.KARTA_ASK_OTHER if other else T.KARTA_ASK.format(year=T.KARTA_YEAR)
+    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=kb([[(T.BTN_HOME, "home")]]))
+
+
+async def karta_result(chat_id, context, uid, d):
+    n = karta_number(d.day, d.month)
+    name, roman, body = T.ARKANS[n]
+    state(uid, "")
+    db.log_ev(uid, "karta", name)
+    db.kv(f"karta:{uid}", f"{d:%d.%m.%Y}, {name}")
+    y = T.KARTA_YEAR
+    text = T.KARTA_HEAD.format(year=y, name=name, roman=roman) + body + T.KARTA_TAIL
+    media = T.KARTA_CARD_PHOTO.format(n=n)
+    media = media if media_path(media) else T.KARTA_PHOTO
+    markup = kb([[(T.BTN_KARTA_MORE.format(year=y), "write:karta")], [(T.BTN_KARTA_OTHER, "karta2")],
+                 [(T.BTN_HOME, "home")]])
+    await send(context.bot, chat_id, text, markup, media)
+
+
 # ================== кнопки под сообщениями ==================
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -323,6 +372,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await context.bot.send_message(chat_id, T.MENU_HINT, reply_markup=kb_bottom(uid))
     elif data == "about":
         await show_about(chat_id, context, uid)
+    elif data in ("karta", "karta2"):
+        await karta_start(chat_id, context, uid, other=data == "karta2")
     elif data == "products":
         await show_products(chat_id, context, q.message, uid)
     elif data.startswith("prod:") and data[5:] in T.PRODUCTS:
@@ -372,7 +423,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         state(uid, "")
         if not await gate_ok(context.bot, chat_id, uid):
             return
-        if launch and text == T.BTN_LAUNCH:
+        if text == T.BTN_KARTA:
+            await karta_start(chat_id, context, uid)
+        elif launch and text == T.BTN_LAUNCH:
             await launch.show_card(context.bot, chat_id, uid)
         elif text == T.BTN_MAIN:
             await show_about(chat_id, context, uid)
@@ -414,6 +467,15 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                        reply_markup=kb([[(T.BTN_SEND, "bc_go")], [(T.BTN_EDIT, "bc_edit"), (T.BTN_NOT_NOW, "bc_no")]]))
         return
 
+    # 4а) Человек пишет дату рождения для прогноза на год
+    if st == "karta":
+        d = parse_date(text)
+        if d:
+            await karta_result(chat_id, context, uid, d)
+        else:
+            await msg.reply_text(T.KARTA_BAD, parse_mode=HTML)
+        return
+
     # 4) Человек задаёт вопрос: передаём админам
     if st.startswith("ask"):
         topic = st.split(":", 1)[1] if ":" in st else ""
@@ -422,6 +484,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         head = T.ADMIN_QUESTION.format(who=who(u), uid=uid, text=esc(text or msg.caption or "(голосовое или файл ниже)"))
         if topic:
             title = launch.topic_title(topic) if launch else ""
+            if topic == "karta":
+                title = T.KARTA_TOPIC.format(year=T.KARTA_YEAR) + f" ({db.kv(f'karta:{uid}') or ''})"
             title = title or T.PRODUCTS.get(topic, (topic,))[0]
             head = f"Тема: <b>{esc(title)}</b>\n" + head
         for a in config.ADMIN_IDS:
