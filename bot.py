@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import datetime, timedelta
 
-from telegram import (BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
+from telegram import (BotCommand, ForceReply, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
                       ReplyKeyboardMarkup, Update, WebAppInfo)
 from telegram.constants import ParseMode
 from telegram.error import Forbidden
@@ -166,7 +166,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total, _, _ = db.stats()
         if not config.is_admin(u.id):
             await notify_admins(context.bot, T.ADMIN_NEW_USER.format(who=who(u), src=esc(src or "напрямую"), total=total))
-    else:
+    elif src != "karta":  # по ссылке на прогноз сразу просим дату, без «С возвращением»
         await update.message.reply_text(T.WELCOME_BACK.format(name=esc(u.first_name)), parse_mode=HTML,
                                         reply_markup=kb_bottom(u.id))
     if not await gate_ok(context.bot, chat_id, u.id, src, is_new):
@@ -323,7 +323,9 @@ async def karta_start(chat_id, context, uid, other=False):
     state(uid, "karta")
     db.log_ev(uid, "karta_open")
     text = T.KARTA_ASK_OTHER if other else T.KARTA_ASK.format(year=T.KARTA_YEAR)
-    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=kb([[(T.BTN_HOME, "home")]]))
+    # Без кнопок: человек должен написать дату. ForceReply открывает поле ввода с подсказкой.
+    await context.bot.send_message(chat_id, text, parse_mode=HTML,
+                                   reply_markup=ForceReply(input_field_placeholder=T.KARTA_PLACEHOLDER))
 
 
 async def karta_result(chat_id, context, uid, d):
@@ -473,7 +475,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if d:
             await karta_result(chat_id, context, uid, d)
         else:
-            await msg.reply_text(T.KARTA_BAD, parse_mode=HTML)
+            await msg.reply_text(T.KARTA_BAD, parse_mode=HTML,
+                                 reply_markup=ForceReply(input_field_placeholder=T.KARTA_PLACEHOLDER))
         return
 
     # 4) Человек задаёт вопрос: передаём админам
