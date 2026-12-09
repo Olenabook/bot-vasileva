@@ -7,6 +7,8 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 ADMIN_IDS = [int(x) for x in os.environ.get("ADMIN_ID", "").replace(" ", "").split(",") if x.strip().isdigit()]
 DB_PATH = os.environ.get("DB_PATH", "bot.db")  # на Railway: /data/bot.db (диск Volume в /data)
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Kyiv"))
+# Приложение (Mini App): страница из папки docs/, опубликованная через GitHub Pages. Пусто = кнопки приложения нет.
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://olenabook.github.io/bot-vasileva/")
 
 
 def is_admin(uid):

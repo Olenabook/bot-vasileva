@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Помощник Феи · Елена Васильева</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg0:#03061a; --bg1:#070c2b; --bg2:#0d1745; --bg3:#18245f;
+  --gold:#e3bd6a; --gold2:#f8e2a6; --gold3:#b8893a;
+  --text:#f2ead6; --muted:#bfb79c; --card:rgba(255,255,255,.035); --line:rgba(227,189,106,.32);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg0)}
+body{font-family:Manrope,system-ui,sans-serif;color:var(--text);min-height:100vh;overflow-x:hidden;
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 10%,rgba(98,70,170,.28),transparent 70%),
+    radial-gradient(ellipse 70% 45% at 10% 55%,rgba(40,70,170,.22),transparent 70%),
+    radial-gradient(ellipse at 50% -10%,#1f2c72 0%,var(--bg2) 30%,var(--bg1) 60%,var(--bg0) 100%) fixed}
+.serif{font-family:"Cormorant Garamond",Georgia,serif}
+
+/* ---------- золотая пыльца и звёзды ---------- */
+#dust{position:fixed;inset:0;pointer-events:none;z-index:0}
+
+/* ---------- заставка ---------- */
+#intro{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 42%,#1c2a73 0%,#0a1238 45%,#03061a 80%);transition:opacity 1.1s ease, visibility 1.1s}
+#intro.hide{opacity:0;visibility:hidden}
+#intro .fairy-wrap{width:230px;height:250px;position:relative;animation:flyin 2s cubic-bezier(.2,.8,.3,1) both}
+@keyframes flyin{0%{transform:translate(-170px,140px) scale(.35) rotate(-22deg);opacity:0}100%{transform:none;opacity:1}}
+.hover{animation:hover 2.6s ease-in-out infinite}
+@keyframes hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.wing{transform-box:fill-box;animation:flap .32s ease-in-out infinite alternate}
+.wing.l{transform-origin:100% 60%}.wing.r{transform-origin:0% 60%}
+@keyframes flap{from{transform:scaleX(1)}to{transform:scaleX(.7)}}
+.wand{transform-box:view-box;transform-origin:126px 118px;animation:wave 1.1s ease-in-out 2s 2 both}
+@keyframes wave{0%{transform:rotate(0)}40%{transform:rotate(-40deg)}70%{transform:rotate(12deg)}100%{transform:rotate(0)}}
+.blink{transform-box:fill-box;transform-origin:center;animation:blink 4s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+#intro h1{margin-top:16px;font-size:36px;color:var(--gold2);letter-spacing:.5px;opacity:0;animation:fade 1s ease 2.6s forwards;
+  text-shadow:0 0 18px rgba(248,226,166,.45)}
+#intro p{margin-top:4px;color:var(--muted);font-size:14px;letter-spacing:2px;text-transform:uppercase;opacity:0;animation:fade 1s ease 3s forwards}
+#intro button{margin-top:26px;opacity:0;animation:fade 1s ease 3.3s forwards}
+@keyframes fade{to{opacity:1}}
+
+.fly{position:fixed;width:70px;z-index:40;pointer-events:none;left:0;top:0;will-change:transform}
+.sec-title svg{animation:flutter 3s ease-in-out infinite}
+@keyframes flutter{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(5deg)}}
+/* ---------- кнопки ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;cursor:pointer;text-decoration:none;
+  font:600 15px Manrope,sans-serif;color:#24180a;padding:13px 24px;border-radius:999px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#fff0c4,var(--gold) 45%,var(--gold3));
+  box-shadow:0 6px 22px rgba(227,189,106,.35), inset 0 1px 0 rgba(255,255,255,.6)}
+.btn:after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);animation:shine 3.5s ease-in-out infinite}
+@keyframes shine{0%,60%{left:-60%}100%{left:130%}}
+
+/* ---------- страница ---------- */
+main{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:30px 18px 60px;opacity:0;transform:translateY(20px);transition:all 1.1s ease}
+main.show{opacity:1;transform:none}
+.hero{text-align:center;position:relative}
+.ring{width:172px;height:172px;margin:6px auto 0;border-radius:50%;padding:5px;position:relative;
+  background:conic-gradient(from 0deg,var(--gold3),var(--gold2),var(--gold),var(--gold3),var(--gold2),var(--gold3));
+  box-shadow:0 0 45px rgba(227,189,106,.4),0 0 90px rgba(98,70,170,.35)}
+.ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid var(--bg1)}
+.hero .mini-fairy{position:absolute;right:calc(50% - 140px);top:-8px;width:74px}
+.hero h2{font-size:40px;margin-top:16px;color:var(--gold2);font-weight:700;line-height:1.05;text-shadow:0 0 20px rgba(248,226,166,.3)}
+.divider{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px auto 8px;color:var(--gold)}
+.divider:before,.divider:after{content:"";height:1px;width:70px;background:linear-gradient(90deg,transparent,var(--gold))}
+.divider:after{transform:scaleX(-1)}
+.role{color:var(--muted);font-size:13.5px;letter-spacing:.3px}
+.tagline{font-size:22px;font-style:italic;line-height:1.3;margin:14px 6px 0}
+
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 12px;display:flex;gap:10px;align-items:center;backdrop-filter:blur(2px)}
+.fact b{display:block;font-family:"Cormorant Garamond",serif;font-size:21px;color:var(--gold2);line-height:1}
+.fact span{font-size:12px;color:var(--muted);line-height:1.25}
+.fact i{font-style:normal;font-size:22px}
+
+section{margin-top:36px}
+.sec-title{display:flex;align-items:center;gap:8px;font-size:29px;color:var(--gold2);font-weight:600}
+.sec-title svg{width:44px;flex:none}
+.lead{margin-top:10px;font-size:15px;line-height:1.6}
+.lead p+p{margin-top:10px}
+
+/* услуги */
+.svc{margin-top:12px;border-radius:20px;overflow:hidden;border:1px solid var(--line);
+  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015))}
+.svc.star-svc{border-color:rgba(248,226,166,.7);box-shadow:0 0 28px rgba(227,189,106,.18)}
+.badge{display:inline-block;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:#24180a;background:var(--gold);border-radius:6px;padding:2px 6px;margin-bottom:4px}
+.svc-head{display:flex;align-items:center;gap:12px;padding:12px;cursor:pointer}
+.svc-head img{width:60px;height:60px;border-radius:14px;object-fit:cover;border:1px solid rgba(227,189,106,.55)}
+.svc-head h3{font-family:"Cormorant Garamond",serif;font-size:21px;color:var(--gold2);line-height:1.1}
+.svc-head small{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.svc-head .arr{margin-left:auto;color:var(--gold);transition:transform .3s;font-size:18px;flex:none}
+.svc.open .arr{transform:rotate(180deg)}
+.svc-body{max-height:0;overflow:hidden;transition:max-height .7s ease}
+.svc-body .in{padding:2px 16px 18px;font-size:14.5px;line-height:1.55}
+.svc-body h4{color:var(--gold);font-size:12.5px;text-transform:uppercase;letter-spacing:1.2px;margin:16px 0 6px}
+.svc-body ul{list-style:none}
+.svc-body li{padding-left:22px;position:relative;margin:5px 0}
+.svc-body li:before{content:"✦";position:absolute;left:2px;color:var(--gold);font-size:12px;top:2px}
+.svc-body p+p{margin-top:8px}
+.note{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(227,189,106,.09);border-left:2px solid var(--gold);font-size:13.5px}
+.price{margin-top:14px;font-size:13.5px;color:var(--muted)}
+.svc-body .btn{margin-top:14px;width:100%}
+.steps{counter-reset:s}
+.steps li{padding-left:34px}
+.steps li:before{counter-increment:s;content:counter(s);font-family:"Cormorant Garamond",serif;font-size:17px;font-weight:700;
+  width:24px;height:24px;border-radius:50%;border:1px solid var(--gold);display:flex;align-items:center;justify-content:center;top:0;left:0;color:var(--gold2)}
+details{margin-top:8px;border-top:1px solid rgba(227,189,106,.2);padding-top:8px}
+summary{cursor:pointer;color:var(--gold2);font-weight:600;list-style:none}
+summary:before{content:"✧ ";color:var(--gold)}
+details p{margin-top:6px;color:var(--text)}
+.quote{font-family:"Cormorant Garamond",serif;font-style:italic;font-size:19px;color:var(--gold2);line-height:1.3;margin:12px 0 4px}
+
+/* как я работаю */
+.about-card{margin-top:14px;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.about-card img{width:100%;display:block;max-height:420px;object-fit:cover;object-position:50% 15%}
+.about-card .in{padding:16px;font-size:14.5px;line-height:1.6}
+.about-card .in p+p{margin-top:10px}
+blockquote{margin-top:14px;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:20px;color:var(--gold2);text-align:center;line-height:1.3}
+
+/* контакты */
+.contacts{display:grid;gap:10px;margin-top:14px}
+.contact{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;text-decoration:none;color:var(--text);border:1px solid var(--line);background:var(--card)}
+.contact .ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;
+  background:linear-gradient(135deg,var(--gold2),var(--gold3));color:#24180a;font-weight:700}
+.contact small{display:block;color:var(--muted);font-size:12px}
+footer{text-align:center;margin-top:36px;color:var(--muted);font-size:13px}
+footer .serif{color:var(--gold2);font-size:19px}
+.draft{position:fixed;left:8px;top:8px;z-index:60;font-size:11px;background:var(--gold3);color:#1d1405;padding:3px 8px;border-radius:8px;opacity:.85}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<canvas id="dust"></canvas>
+
+<!-- ===== фея ===== -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1c8"/><stop offset=".45" stop-color="#e8c272"/><stop offset="1" stop-color="#a8772a"/>
+    </linearGradient>
+    <linearGradient id="g-dress" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6dc9a"/><stop offset=".55" stop-color="#d9a94f"/><stop offset="1" stop-color="#9c6b22"/>
+    </linearGradient>
+    <radialGradient id="g-wing" cx=".35" cy=".35" r=".9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".45" stop-color="#cfe0ff" stop-opacity=".55"/><stop offset="1" stop-color="#e3bd6a" stop-opacity=".18"/>
+    </radialGradient>
+    <radialGradient id="g-glow"><stop offset="0" stop-color="#fff4cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff4cf" stop-opacity="0"/></radialGradient>
+    <symbol id="fairy" viewBox="0 0 230 250">
+      <!-- сияние -->
+      <circle cx="108" cy="110" r="78" fill="url(#g-glow)" opacity=".25"/>
+      <!-- крылья -->
+      <g class="wing l">
+        <path d="M104 96 C52 18, 8 46, 26 98 C38 132, 82 124, 104 102Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+        <path d="M100 104 C70 80 44 70 34 84 M100 104 C70 96 46 100 38 110" stroke="#f8e2a6" stroke-width=".8" fill="none" opacity=".7"/>
+        <path d="M102 110 C58 114, 36 162, 66 174 C90 182, 102 142, 104 114Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+      </g>
+      <g class="wing r">
+        <path d="M112 96 C164 18, 208 46, 190 98 C178 132, 134 124, 112 102Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+        <path d="M116 104 C146 80 172 70 182 84 M116 104 C146 96 170 100 178 110" stroke="#f8e2a6" stroke-width=".8" fill="none" opacity=".7"/>
+        <path d="M114 110 C158 114, 180 162, 150 174 C126 182, 114 142, 112 114Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+      </g>
+      <!-- волосы сзади -->
+      <path d="M84 60 C78 30, 138 26, 132 62 C136 84, 130 100, 122 96 C118 84, 98 84, 94 96 C84 100, 80 84, 84 60Z" fill="#6a2c1c"/>
+      <!-- шея -->
+      <rect x="104" y="76" width="8" height="10" rx="3" fill="#f6d8c2"/>
+      <!-- лицо -->
+      <ellipse cx="108" cy="60" rx="19" ry="20" fill="#f9e0cc"/>
+      <!-- чёлка и пучок -->
+      <circle cx="108" cy="34" r="10" fill="#7a3422"/>
+      <path d="M88 58 C88 36, 128 34, 128 58 C122 46, 112 44, 104 50 C98 46, 92 50, 88 58Z" fill="#7a3422"/>
+      <path d="M90 60 C86 72, 88 84, 84 90 M126 60 C130 72, 128 84, 132 90" stroke="#7a3422" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <!-- диадема -->
+      <path d="M108 22 L110 28 L116 28 L111 32 L113 38 L108 34 L103 38 L105 32 L100 28 L106 28Z" fill="#fff1c8" stroke="#e3bd6a" stroke-width=".8"/>
+      <!-- брови -->
+      <path d="M97 54 Q101 51 104 54 M112 54 Q115 51 119 54" stroke="#6a2c1c" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      <!-- глаза -->
+      <g class="blink"><ellipse cx="100.5" cy="61" rx="3" ry="3.6" fill="#2a1a3a"/><ellipse cx="115.5" cy="61" rx="3" ry="3.6" fill="#2a1a3a"/></g>
+      <circle cx="101.6" cy="59.6" r="1.1" fill="#fff"/><circle cx="116.6" cy="59.6" r="1.1" fill="#fff"/>
+      <path d="M96.5 58.5 L95 57 M98 57.4 L97.2 55.6 M119.5 58.5 L121 57 M118 57.4 L118.8 55.6" stroke="#2a1a3a" stroke-width="1" stroke-linecap="round"/>
+      <!-- румянец и улыбка -->
+      <circle cx="95" cy="68" r="3.8" fill="#f2a0a0" opacity=".55"/><circle cx="121" cy="68" r="3.8" fill="#f2a0a0" opacity=".55"/>
+      <path d="M103 70 Q108 74.5 113 70" stroke="#c9605a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <!-- платье -->
+      <path d="M99 86 Q108 82 117 86 L120 108 L104 108 L96 108Z" fill="url(#g-dress)"/>
+      <path d="M96 106 L120 106 C132 130, 146 158, 150 176 C128 186, 88 186, 66 176 C70 158, 84 130, 96 106Z" fill="url(#g-dress)"/>
+      <path d="M66 176 C74 168, 82 178, 90 170 C98 180, 106 170, 114 180 C122 170, 130 180, 138 170 C144 178, 150 176, 150 176" stroke="#fff1c8" stroke-width="1.6" fill="none" opacity=".8"/>
+      <circle cx="96" cy="140" r="1.6" fill="#fff"/><circle cx="118" cy="150" r="1.4" fill="#fff"/><circle cx="108" cy="126" r="1.2" fill="#fff"/><circle cx="128" cy="164" r="1.4" fill="#fff"/><circle cx="84" cy="164" r="1.2" fill="#fff"/>
+      <!-- пояс -->
+      <path d="M96 108 L120 108" stroke="#fff1c8" stroke-width="2.4"/>
+      <!-- ножки -->
+      <path d="M100 184 L96 210 M116 184 L120 208" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round"/>
+      <ellipse cx="95" cy="212" rx="5" ry="3" fill="#d9a94f"/><ellipse cx="121" cy="210" rx="5" ry="3" fill="#d9a94f"/>
+      <!-- левая рука -->
+      <path d="M99 92 C90 104, 84 112, 80 120" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      <!-- правая рука с палочкой -->
+      <g class="wand">
+        <path d="M117 92 C122 104, 124 112, 126 118" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+        <path d="M126 118 L172 70" stroke="url(#g-gold)" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="173" cy="66" r="18" fill="url(#g-glow)"/>
+        <path d="M173 52 L177 62 L188 63 L179 70 L182 81 L173 75 L164 81 L167 70 L158 63 L169 62Z" fill="#fff6d8" stroke="#e3bd6a"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ===== заставка ===== -->
+<div id="intro">
+  <div class="fairy-wrap"><svg class="hover" viewBox="0 0 230 250" width="230" height="250"><use href="#fairy"/></svg></div>
+  <h1 class="serif">Помощник Феи</h1>
+  <p>Елена Васильева</p>
+  <button class="btn" onclick="openApp()">✨ Войти</button>
+</div>
+
+<main id="app">
+  <!-- кто Елена -->
+  <div class="hero">
+    <svg class="mini-fairy hover" viewBox="0 0 230 250"><use href="#fairy"/></svg>
+    <div class="ring"><img src="img/hero.jpg" alt="Елена Васильева"></div>
+    <h2 class="serif">Елена Васильева</h2>
+    <div class="divider">✦</div>
+    <div class="role">Психотерапевт · астролог · таролог · энергопрактик</div>
+    <div class="tagline serif">Помогаю решать проблемы на глубинном уровне: там, где обычные решения уже не работают</div>
+    <div class="facts">
+      <div class="fact"><i>🌙</i><div><b>30 лет</b><span>опыт психотерапевта</span></div></div>
+      <div class="fact"><i>🔮</i><div><b>с 12 лет</b><span>работаю с картами таро</span></div></div>
+      <div class="fact"><i>✨</i><div><b>4 знания</b><span>психология, астрология, таро, энергоработа</span></div></div>
+      <div class="fact"><i>🕯</i><div><b>лично</b><span>под каждую ситуацию</span></div></div>
+    </div>
+  </div>
+
+  <!-- обо мне -->
+  <section>
+    <div class="sec-title serif"><svg viewBox="0 0 230 250"><use href="#fairy"/></svg>Обо мне</div>
+    <div class="lead">
+      <p>Меня зовут Елена. Мой путь начался в 12 лет, когда я впервые взяла в руки карты. Сегодня я соединяю психотерапию, астрологию, таро и энергоработу, чтобы не просто анализировать ситуацию, а менять её на уровне энергий.</p>
+      <p>Ко мне приходят люди, которым кажется, что выхода нет. И каждый раз мы вместе находим способ изменить их реальность.</p>
+    </div>
+  </section>
+
+  <!-- услуги -->
+  <section>
+    <div class="sec-title serif"><svg viewBox="0 0 230 250"><use href="#fairy"/></svg>Мои услуги</div>
+
+    <div class="svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/diag.jpg" alt=""><div><h3>Диагностика ситуации</h3><small>Быстрый ответ на короткий вопрос</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <h4>Когда она нужна</h4>
+        <ul><li>Ответ нужен сейчас, а не через неделю</li><li>Вы стоите перед выбором: да или нет, идти или подождать</li><li>Чувствуете, что «что-то не так», и хотите понять, есть ли негативное влияние</li></ul>
+        <h4>Как это работает</h4>
+        <p>Вы задаёте один конкретный вопрос, я смотрю ситуацию по картам таро и по энергетике. Без углубления и без ритуалов. Ответ в течение получаса.</p>
+        <div class="note"><b>Важно:</b> диагностика не решает проблему, а только диагностирует её. Если ситуацию нужно менять, разбираем её отдельно: в раскладе, ритуале или сопровождении.</div>
+        <h4>Результат</h4>
+        <p>Ответ на свой вопрос вы получите сразу, а вместе с ним понимание, нужно ли что-то делать дальше.</p>
+        <div class="price">💫 Стоимость обсуждается лично: она зависит от сложности ситуации и того, сколько времени займёт работа. Опишите вашу проблему, и я сориентирую вас по стоимости.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=diag">✉️ Написать Елене</a>
+      </div></div>
+    </div>
+
+    <div class="svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/taro.jpg" alt=""><div><h3>Расклад таро</h3><small>Глубокое исследование вашей ситуации</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <p>В отличие от быстрой диагностики, расклад показывает всю картину: корни ситуации, скрытые влияния, мысли и чувства других людей, возможные пути и то, к чему ведёт каждый из них.</p>
+        <h4>С какими вопросами приходят</h4>
+        <ul><li>Правильное ли решение я принимаю</li><li>Что чувствует ко мне этот человек и есть ли у нас будущее</li><li>Стоит ли браться за дело, сделку, переезд</li><li>Куда направить силы в ближайшие месяцы</li></ul>
+        <h4>Виды раскладов</h4>
+        <ul><li>Углублённые: подробное исследование одной сферы жизни</li><li>На определённую ситуацию</li><li>На отношения, на финансы и работу, на здоровье и силы</li></ul>
+        <h4>С чем вы уйдёте</h4>
+        <p>Ясная картина вместо догадок, понимание причин и конкретные шаги. Не знаете, какой расклад выбрать? Опишите проблему, и я подскажу.</p>
+        <div class="price">💫 Стоимость обсуждается лично: она зависит от сложности ситуации и того, сколько времени займёт работа. Опишите вашу проблему, и я сориентирую вас по стоимости.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=taro">✉️ Написать Елене</a>
+      </div></div>
+    </div>
+
+    <div class="svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/astro.jpg" alt=""><div><h3>Астрологический разбор</h3><small>Карта вашей личности и судьбы</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <p>Натальная карта: это карта неба в момент вашего рождения. По ней видно ваши таланты, ресурсы и то, почему жизнь складывается именно так.</p>
+        <h4>Что можно узнать</h4>
+        <ul><li>Свои сильные стороны и таланты</li><li>Своё дело и денежное направление</li><li>Совместимость с партнёром</li><li>Благоприятные периоды для важных решений</li><li>Почему повторяются одни и те же сценарии</li></ul>
+        <h4>Какие бывают разборы</h4>
+        <ul><li>Полный разбор натальной карты</li><li>Одна тема: деньги, отношения, предназначение</li><li>Совместимость пары</li><li>Прогноз на год</li></ul>
+        <h4>Что нужно от вас</h4>
+        <p>Дата, точное время и место рождения.</p>
+        <h4>Итог</h4>
+        <p>Понятная карта своей личности и жизни: где ваши ресурсы, что мешает и когда лучше действовать.</p>
+        <div class="price">💫 Стоимость обсуждается лично: она зависит от сложности ситуации и того, сколько времени займёт работа. Опишите вашу проблему, и я сориентирую вас по стоимости.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=astro">✉️ Написать Елене</a>
+      </div></div>
+    </div>
+
+    <div class="svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/ritual.jpg" alt=""><div><h3>Индивидуальный ритуал</h3><small>Когда ситуацию пора откорректировать</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <p>Не всегда в жизни всё складывается так, как нам хочется. И тогда есть два пути: просто пережить то, что происходит, или откорректировать ситуацию.</p>
+        <h4>Для чего создаю ритуалы</h4>
+        <ul><li>Привлечь удачу в делах и продажах, чтобы выбирали именно ваш продукт</li><li>Чтобы нашлись покупатели на квартиру или дом</li><li>Встретить вторую половинку или вернуть гармонию в пару</li><li>Снять сглаз и негативное влияние</li><li>Открыть денежный поток и новые возможности</li><li>Защитить себя, свой дом и близких</li></ul>
+        <h4>Как я работаю</h4>
+        <p>С помощью своих знаний, энергии и поддержки высших сил создаю ритуал отдельно для вас. Использую карты таро, руны и особые заклинания, составленные под ваш запрос. Это не шаблон, а таинство.</p>
+        <h4>Что меняется</h4>
+        <p>Ситуация начинает сдвигаться в нужную сторону, появляются возможности и люди, которых раньше не было. Перемены экологичные: вы остаётесь в гармонии с собой.</p>
+        <div class="price">💫 Стоимость обсуждается лично: она зависит от сложности ситуации и того, сколько времени займёт работа. Опишите вашу проблему, и я сориентирую вас по стоимости.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=ritual">✉️ Написать Елене</a>
+      </div></div>
+    </div>
+
+    <div class="svc star-svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/hozyayka.jpg" alt=""><div><span class="badge">курс</span><h3>Я хозяйка своей жизни</h3><small>Возвращение власти над своей жизнью: 10 практик</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <p class="quote">Вы стоите на кухне в десять вечера, дом уже спит, а вы всё ещё «включены»…</p>
+        <p>Завтра снова всё то же: дом, дети, работа, чьи-то ожидания. И где-то между этим списком дел давно потерялась одна маленькая деталь: вы сами.</p>
+        <p>Это не курс о том, как стать лучше или сильнее. Вы и так сильная. Это курс о том, чтобы вернуть себе то, что было отдано другим: внимание, время и право выбора.</p>
+        <h4>Для кого этот курс</h4>
+        <ul>
+          <li>Тянете дом, детей и работу одна и не помните, когда хотели чего-то просто для себя</li>
+          <li>Держитесь за отношения, в которых остались только привычка и страх одиночества</li>
+          <li>Переехали и который год чувствуете себя чужой везде</li>
+          <li>Пробовали марафоны про «женственность» и вынесли оттуда только чувство вины</li>
+          <li>Знаете, что пора меняться, но не понимаете, где в этой жизни остались вы сами</li>
+        </ul>
+        <h4>Почему одной силы воли мало</h4>
+        <p>Роли «терпеть, спасать, быть удобной» живут не в голове, а в теле и привычке. Поэтому мы не пишем план изменений, а идём через образ, тело и чувство, как в психотерапии с метафорой и символом, только мягче и глубже.</p>
+        <h4>Что вы получите</h4>
+        <ul>
+          <li>Выйдете из роли, которая стала тесной, и увидите, какой женщиной хотите быть теперь</li>
+          <li>Научитесь различать, где ваша жизнь, а что вы несёте по привычке</li>
+          <li>Увидите, кто на самом деле управляет вашей жизнью, и вернёте управление себе</li>
+          <li>Перестанете тратить силы на то, что вам неподвластно</li>
+          <li>Найдёте направление, которое откликается по-настоящему</li>
+          <li>Сделаете первый живой шаг к своей жизни</li>
+        </ul>
+        <h4>10 практик курса</h4>
+        <ul class="steps">
+          <li>Возвращение к себе</li><li>Старая корона: что я больше не хочу нести</li><li>Новая корона: какой женщиной я выбираю быть</li>
+          <li>Берег новой жизни</li><li>Корабль моей жизни</li><li>Кто управляет моим кораблём</li><li>Ветер и паруса: что зависит от меня</li>
+          <li>Я капитан своего корабля</li><li>Куда зовёт мой горизонт</li><li>Корабль отправляется в путь</li>
+        </ul>
+        <h4>Итог курса</h4>
+        <p>Не готовый план жизни, а то, что устойчивее плана: ясное ощущение себя, снятая с плеч чужая роль и направление, в которое вы идёте, потому что оно откликается.</p>
+        <h4>Как проходит</h4>
+        <ul><li>Онлайн, женский круг, встречи по расписанию</li><li>Каждая практика: отдельное погружение, голосом, шаг за шагом</li><li>Материалы остаются с вами после курса</li><li>Длительность: уточняется</li></ul>
+        <h4>Частые вопросы</h4>
+        <details><summary>Это просто медитация?</summary><p>Нет. Это работа с образом и телом, как в терапии с метафорой и символом. После практик остаются не «приятные ощущения», а конкретные осознания.</p></details>
+        <details><summary>Я никогда такого не делала, справлюсь?</summary><p>Да. Каждая практика ведёт вас голосом, шаг за шагом, ничего не нужно знать заранее.</p></details>
+        <details><summary>Что если я пока не готова меняться?</summary><p>«Я пока не готова» здесь такой же полноценный результат, как и движение вперёд. Никто не торопит.</p></details>
+        <h4>Кто ведёт</h4>
+        <p>Елена Васильева, психотерапевт с 30-летним стажем. Работает в гештальт-подходе, клиент-центрированной терапии, психодраме, символдраме и с метафорическими картами.</p>
+        <div class="price">💫 Стоимость и ближайшие даты уточняйте лично. Нажмите кнопку, и я всё расскажу.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=hozyayka">✨ Хочу на курс</a>
+      </div></div>
+    </div>
+
+    <div class="svc">
+      <div class="svc-head" onclick="tog(this)"><img src="img/soprov.jpg" alt=""><div><h3>Личное сопровождение</h3><small>Работа рядом с вами от начала до результата</small></div><span class="arr">⌄</span></div>
+      <div class="svc-body"><div class="in">
+        <h4>С чем ко мне приходят</h4>
+        <ul>
+          <li><b>Отношения:</b> не складывается личная жизнь, одиночество, ссоры, охлаждение в паре, измены, тяжёлые расставания</li>
+          <li><b>Деньги:</b> долги, деньги не задерживаются, не идут продажи, застой в работе и бизнесе</li>
+          <li><b>Силы:</b> постоянная усталость, апатия, тревога, ощущение, что силы утекают</li>
+          <li><b>Род и пространство:</b> повторяющиеся сценарии в семье, «чёрная полоса», сглаз</li>
+        </ul>
+        <h4>Как проходит сопровождение</h4>
+        <ul class="steps">
+          <li><b>Диагностика.</b> Нахожу истинную причину: что держит ситуацию и откуда она пришла</li>
+          <li><b>Работа с энергиями.</b> Картами таро, рунами и энергопрактиками убираю блоки и негативные влияния</li>
+          <li><b>Устранение глубинных причин.</b> Провожу ритуалы под вашу ситуацию и создаю благоприятные условия, чтобы перемены закрепились</li>
+        </ul>
+        <h4>Что изменится</h4>
+        <ul><li>Поймёте, почему всё складывалось именно так</li><li>Освободитесь от того, что тянуло назад</li><li>Почувствуете лёгкость и опору</li><li>Увидите реальные перемены в той сфере, с которой пришли</li></ul>
+        <div class="price">💫 Стоимость обсуждается лично: она зависит от сложности ситуации и того, сколько времени займёт работа. Опишите вашу проблему, и я сориентирую вас по стоимости.</div>
+        <a class="btn" href="https://t.me/magessa777_bot?start=soprov">✉️ Написать Елене</a>
+      </div></div>
+    </div>
+
+  </section>
+
+  <!-- как я работаю -->
+  <section>
+    <div class="sec-title serif"><svg viewBox="0 0 230 250"><use href="#fairy"/></svg>Как я работаю</div>
+    <div class="about-card">
+      <img src="img/about.jpg" alt="Елена Васильева">
+      <div class="in">
+        <p>Когда вы приходите ко мне, я не даю шаблонных решений. Я погружаюсь в вашу проблему, в вашу жизнь и атмосферу. Вижу то, что держит ситуацию, и помогаю это изменить.</p>
+        <p>Моя сила в способности слышать Вселенную и доверять её знакам. Каждое испытание дано нам не просто так: я превращаю сложные ситуации в ступени, которые помогают подняться выше.</p>
+        <p>Я не работаю через громкие обещания. Моя магия в тишине, где рождаются настоящие перемены. Люди говорят, что мой голос уже сам по себе успокаивает и даёт уверенность.</p>
+        <blockquote>«Она видит суть. Она знает, как помочь. Она решает то, что казалось нерешаемым»</blockquote>
+      </div>
+    </div>
+  </section>
+
+  <!-- контакты -->
+  <section>
+    <div class="sec-title serif"><svg viewBox="0 0 230 250"><use href="#fairy"/></svg>Контакты</div>
+    <div class="contacts">
+      <a class="contact" href="https://t.me/magessa777_bot?start=ask"><span class="ic">✉</span><div>Задать вопрос Елене<small>ответ придёт вам в Telegram</small></div></a>
+      <a class="contact" href="https://t.me/magessa777"><span class="ic">✈</span><div>Telegram<small>@magessa777</small></div></a>
+      <a class="contact" href="https://www.facebook.com/elena.vasylieva.90"><span class="ic">f</span><div>Facebook<small>Елена Васильева</small></div></a>
+    </div>
+  </section>
+
+  <footer>
+    <div class="serif">Всё, что нужно: сделать первый шаг ✨</div>
+    <div style="margin-top:6px">@magessa777_bot</div>
+  </footer>
+</main>
+
+<script>
+// ---------- золотая пыльца ----------
+const cv=document.getElementById('dust'),cx=cv.getContext('2d');let W,H,P=[];
+function rs(){W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio;cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px'}
+rs();addEventListener('resize',rs);
+function mk(x,y,burst){const a=Math.random()*Math.PI*2,s=burst?(1+Math.random()*4):(.1+Math.random()*.35);
+  return{x:x??Math.random()*W,y:y??Math.random()*H,vx:Math.cos(a)*s*(burst?1:.4),vy:burst?Math.sin(a)*s:-(.05+Math.random()*.3),
+    r:(Math.random()<.12?1.6+Math.random()*1.6:.4+Math.random()*1.1)*devicePixelRatio,t:Math.random()*6.28,life:burst?1:-1,star:Math.random()<.06}}
+for(let i=0;i<170;i++)P.push(mk());
+function star(x,y,r){cx.beginPath();for(let i=0;i<4;i++){const a=i*Math.PI/2;cx.moveTo(x,y);cx.lineTo(x+Math.cos(a)*r*4,y+Math.sin(a)*r*4)}cx.lineWidth=r*.6;cx.stroke()}
+function loop(){cx.clearRect(0,0,W,H);
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx;p.y+=p.vy;p.t+=.04;
+    if(p.life>0){p.life-=.012;p.vy+=.02;if(p.life<=0){P.splice(i,1);continue}}
+    else if(p.y<-10){p.y=H+10;p.x=Math.random()*W}
+    const al=(p.life>0?p.life:(.35+.65*Math.abs(Math.sin(p.t))));
+    cx.fillStyle=`rgba(248,226,166,${al})`;cx.strokeStyle=`rgba(248,226,166,${al*.9})`;
+    cx.shadowColor='rgba(248,226,166,.9)';cx.shadowBlur=p.r*4;
+    cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);cx.fill();if(p.star)star(p.x,p.y,p.r)}
+  cx.shadowBlur=0;requestAnimationFrame(loop)}
+loop();
+function sprinkle(px,py,n){for(let i=0;i<n;i++)P.push(mk(px*devicePixelRatio,py*devicePixelRatio,true))}
+// искры от палочки феи
+function wandBurst(){const w=document.querySelector('#intro .fairy-wrap');if(!w)return;const r=w.getBoundingClientRect();
+  sprinkle(r.left+r.width*.75,r.top+r.height*.27,60)}
+setTimeout(wandBurst,2300);setTimeout(wandBurst,3400);
+// пыльца по касанию
+addEventListener('click',e=>sprinkle(e.clientX,e.clientY,18));
+let opened=false;
+function openApp(){if(opened)return;opened=true;wandBurst();
+  setTimeout(()=>{document.getElementById('intro').classList.add('hide');document.getElementById('app').classList.add('show')},600)}
+setTimeout(openApp,5600);
+function tog(h){const c=h.parentElement,b=c.querySelector('.svc-body');const open=c.classList.toggle('open');b.style.maxHeight=open?b.scrollHeight+400+'px':0}
+
+// ---------- живые феи: копируем рисунок в каждое место, чтобы крылышки махали ----------
+const FAIRY=document.getElementById('fairy').innerHTML;
+document.querySelectorAll('use[href="#fairy"]').forEach(u=>{const s=u.parentNode;s.innerHTML=FAIRY});
+// фея пролетает по экрану и оставляет след из пыльцы
+const fl=document.createElementNS('http://www.w3.org/2000/svg','svg');fl.setAttribute('viewBox','0 0 230 250');fl.setAttribute('class','fly');fl.innerHTML=FAIRY;fl.style.opacity=0;document.body.appendChild(fl);
+function flyAcross(){const w=innerWidth,h=innerHeight,ltr=Math.random()<.5,y0=h*(.15+Math.random()*.6),dur=7000;const t0=performance.now();fl.style.opacity=1;
+  (function step(now){const k=Math.min(1,(now-t0)/dur);const x=ltr?-80+k*(w+160):w+80-k*(w+160);const y=y0+Math.sin(k*Math.PI*3)*40;
+    fl.style.transform=`translate(${x}px,${y}px) scaleX(${ltr?1:-1})`;if(Math.random()<.6)sprinkle(x+(ltr?55:15),y+25,1);
+    if(k<1)requestAnimationFrame(step);else fl.style.opacity=0})(t0)}
+setTimeout(function rep(){if(opened)flyAcross();setTimeout(rep,14000+Math.random()*8000)},7000);
+// ссылки внутри Telegram
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!window.Telegram||!Telegram.WebApp||!Telegram.WebApp.initData)return;
+  e.preventDefault();const h=a.href;if(h.startsWith('https://t.me/')){Telegram.WebApp.openTelegramLink(h);if(h.includes('magessa777_bot'))setTimeout(()=>Telegram.WebApp.close(),300)}else Telegram.WebApp.openLink(h)});
+if(window.Telegram&&Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();try{Telegram.WebApp.setHeaderColor('#070c2b');Telegram.WebApp.setBackgroundColor('#03061a')}catch(e){}}
+</script>
+</body>
+</html>

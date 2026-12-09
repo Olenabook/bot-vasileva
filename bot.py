@@ -9,8 +9,8 @@ import os
 from collections import Counter
 from datetime import datetime, timedelta
 
-from telegram import (BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup,
-                      ReplyKeyboardMarkup, Update)
+from telegram import (BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
+                      ReplyKeyboardMarkup, Update, WebAppInfo)
 from telegram.constants import ParseMode
 from telegram.error import Forbidden
 from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes,
@@ -535,6 +535,12 @@ async def post_init(app: Application):
                                            BotCommand("myid", "Мой Telegram ID")], scope=BotCommandScopeChat(a))
         except Exception as e:
             log.warning("admin commands %s: %s", a, e)
+    # Кнопка приложения слева от поля ввода (для всех людей)
+    if config.WEBAPP_URL:
+        try:
+            await app.bot.set_chat_menu_button(menu_button=MenuButtonWebApp(T.BTN_APP, WebAppInfo(config.WEBAPP_URL)))
+        except Exception as e:
+            log.warning("webapp menu button: %s", e)
     # «Бот обновлён»: один раз на каждую новую версию из texts.VERSION
     if db.kv("version") != T.VERSION:
         db.kv("version", T.VERSION)
