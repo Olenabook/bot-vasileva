@@ -191,7 +191,7 @@ async def after_start(context, chat_id, uid, src, is_new):
     elif src == "about":
         await show_about(chat_id, context, uid)
     elif src == "karta":
-        await karta_start(chat_id, context, uid)
+        await karta_choose(chat_id, context, uid)
 
 
 async def send_gift(bot, chat_id, uid):
@@ -277,8 +277,11 @@ async def show_contacts(chat_id, context, uid=0):
 
 async def ask_start(chat_id, context, uid, topic=""):
     state(uid, f"ask:{topic}")
-    await context.bot.send_message(chat_id, T.ASK, parse_mode=HTML,
-                                   reply_markup=kb([[(T.BTN_CANCEL, "ask_cancel")]]))
+    if topic == "karta" and is_uk(uid):
+        text, cancel = T.KARTA_UK["Q"], T.KARTA_UK["BTN_CANCEL"]
+    else:
+        text, cancel = T.ASK, T.BTN_CANCEL
+    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=kb([[(cancel, "ask_cancel")]]))
 
 
 async def show_admin(chat_id, context, edit_msg=None):
@@ -319,27 +322,50 @@ def parse_date(text):
     return d if 1900 <= d.year <= datetime.now().year else None
 
 
+def is_uk(uid):
+    return db.kv(f"lang:{uid}") == "uk"
+
+
+def kt(uid, key, ru):
+    """Текст прогноза на языке, который выбрал человек (русский по умолчанию)."""
+    return T.KARTA_UK[key] if is_uk(uid) else ru
+
+
+async def karta_choose(chat_id, context, uid):
+    """Первый шаг прогноза: выбор языка."""
+    state(uid, "")
+    db.log_ev(uid, "karta_open")
+    await context.bot.send_message(chat_id, T.KARTA_LANG.format(year=T.KARTA_YEAR), parse_mode=HTML,
+                                   reply_markup=kb([[(T.BTN_LANG_RU, "kl:ru")], [(T.BTN_LANG_UK, "kl:uk")]]))
+
+
 async def karta_start(chat_id, context, uid, other=False):
     state(uid, "karta")
-    db.log_ev(uid, "karta_open")
-    text = T.KARTA_ASK_OTHER if other else T.KARTA_ASK.format(year=T.KARTA_YEAR)
+    if other:
+        text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER)
+    else:
+        text = kt(uid, "ASK", T.KARTA_ASK).format(year=T.KARTA_YEAR)
     # Без кнопок: человек должен написать дату. ForceReply открывает поле ввода с подсказкой.
     await context.bot.send_message(chat_id, text, parse_mode=HTML,
-                                   reply_markup=ForceReply(input_field_placeholder=T.KARTA_PLACEHOLDER))
+                                   reply_markup=ForceReply(input_field_placeholder=kt(uid, "PLACEHOLDER", T.KARTA_PLACEHOLDER)))
 
 
 async def karta_result(chat_id, context, uid, d):
     n = karta_number(d.day, d.month)
-    name, roman, body = T.ARKANS[n]
+    uk = is_uk(uid)
+    ru_name = T.ARKANS[n][0]
+    name, roman, body = (T.ARKANS_UK if uk else T.ARKANS)[n]
     state(uid, "")
-    db.log_ev(uid, "karta", name)
-    db.kv(f"karta:{uid}", f"{d:%d.%m.%Y}, {name}")
+    db.log_ev(uid, "karta", ru_name)
+    if uk:
+        db.log_ev(uid, "karta_uk", ru_name)
+    db.kv(f"karta:{uid}", f"{d:%d.%m.%Y}, {ru_name}" + (", по-украински" if uk else ""))
     y = T.KARTA_YEAR
-    text = T.KARTA_HEAD.format(year=y, name=name, roman=roman) + body + T.KARTA_TAIL
+    text = kt(uid, "HEAD", T.KARTA_HEAD).format(year=y, name=name, roman=roman) + body + kt(uid, "TAIL", T.KARTA_TAIL)
     media = T.KARTA_CARD_PHOTO.format(n=n)
     media = media if media_path(media) else T.KARTA_PHOTO
-    markup = kb([[(T.BTN_KARTA_MORE.format(year=y), "write:karta")], [(T.BTN_KARTA_OTHER, "karta2")],
-                 [(T.BTN_HOME, "home")]])
+    markup = kb([[(kt(uid, "BTN_MORE", T.BTN_KARTA_MORE).format(year=y), "write:karta")],
+                 [(kt(uid, "BTN_OTHER", T.BTN_KARTA_OTHER), "karta2")], [(kt(uid, "BTN_HOME", T.BTN_HOME), "home")]])
     await send(context.bot, chat_id, text, markup, media)
 
 
@@ -374,8 +400,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await context.bot.send_message(chat_id, T.MENU_HINT, reply_markup=kb_bottom(uid))
     elif data == "about":
         await show_about(chat_id, context, uid)
-    elif data in ("karta", "karta2"):
-        await karta_start(chat_id, context, uid, other=data == "karta2")
+    elif data == "karta":
+        await karta_choose(chat_id, context, uid)
+    elif data in ("kl:ru", "kl:uk"):
+        db.kv(f"lang:{uid}", data[3:])
+        await karta_start(chat_id, context, uid)
+    elif data == "karta2":
+        await karta_start(chat_id, context, uid, other=True)
     elif data == "products":
         await show_products(chat_id, context, q.message, uid)
     elif data.startswith("prod:") and data[5:] in T.PRODUCTS:
@@ -426,7 +457,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not await gate_ok(context.bot, chat_id, uid):
             return
         if text == T.BTN_KARTA:
-            await karta_start(chat_id, context, uid)
+            await karta_choose(chat_id, context, uid)
         elif launch and text == T.BTN_LAUNCH:
             await launch.show_card(context.bot, chat_id, uid)
         elif text == T.BTN_MAIN:
@@ -475,8 +506,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if d:
             await karta_result(chat_id, context, uid, d)
         else:
-            await msg.reply_text(T.KARTA_BAD, parse_mode=HTML,
-                                 reply_markup=ForceReply(input_field_placeholder=T.KARTA_PLACEHOLDER))
+            await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML,
+                                 reply_markup=ForceReply(input_field_placeholder=kt(uid, "PLACEHOLDER", T.KARTA_PLACEHOLDER)))
         return
 
     # 4) Человек задаёт вопрос: передаём админам
@@ -500,7 +531,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.kv(f"q:{m2.message_id}", uid)
             except Exception as e:
                 log.warning("question to admin: %s", e)
-        await msg.reply_text(T.ASK_SENT, reply_markup=kb_bottom(uid))
+        sent = T.KARTA_UK["Q_SENT"] if topic == "karta" and is_uk(uid) else T.ASK_SENT
+        await msg.reply_text(sent, reply_markup=kb_bottom(uid))
         return
 
     # 5) Кодовые слова продаж (воронки, тест) и служебные сообщения админов, если подключена система продаж
