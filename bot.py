@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import datetime, timedelta
 
-from telegram import (BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
+from telegram import (BotCommand, ReplyKeyboardRemove, MenuButtonCommands, MenuButtonDefault, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
                       ReplyKeyboardMarkup, Update, WebAppInfo)
 from telegram.constants import ParseMode
 from telegram.error import Forbidden
@@ -158,6 +158,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     src = (context.args[0] if context.args else "")[:40]
     is_new = db.touch_user(u.id, u.full_name, u.username or "", src)
+    if state(u.id) == "karta":  # человек не дописал дату: возвращаем кнопку приложения
+        await set_app_button(context.bot, chat_id, True)
     state(u.id, "")
     db.log_ev(u.id, "start", src)
     if is_new:
@@ -320,13 +322,27 @@ def karta_numbers(birth_year):
     return a, reduce22(a + reduce22(digit_sum(T.KARTA_YEAR)))
 
 
-def parse_year(text):
-    """Берём год рождения: «1985», «14.03.1985» или «85-й» не принимаем, нужны четыре цифры."""
-    m = re.search(r"(?<!\d)(\d{4})(?!\d)", text or "")
-    if not m:
+MONTHS = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "мая": 5, "май": 5, "июн": 6, "июл": 7, "авг": 8, "сен": 9,
+          "окт": 10, "ноя": 11, "дек": 12, "січ": 1, "лют": 2, "бер": 3, "кві": 4, "тра": 5, "чер": 6, "лип": 7,
+          "сер": 8, "вер": 9, "жов": 10, "лис": 11, "гру": 12}
+
+
+def parse_date(text):
+    """Дата рождения: «14.03.1985», «14 03 1985», «14/3/1985», «14 марта 1985». Возвращает datetime или None."""
+    t = (text or "").lower()
+    m = re.search(r"(\d{1,2})\D+(\d{1,2})\D+(\d{4})", t)
+    if m:
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.search(r"(\d{1,2})\s*([а-яіїєґ]+)\.?\s*(\d{4})", t)
+        if not m or m.group(2)[:3] not in MONTHS:
+            return None
+        d, mo, y = int(m.group(1)), MONTHS[m.group(2)[:3]], int(m.group(3))
+    try:
+        dt = datetime(y, mo, d)
+    except ValueError:
         return None
-    y = int(m.group(1))
-    return y if 1900 <= y <= datetime.now().year else None
+    return dt if 1900 <= y and dt <= datetime.now() else None
 
 
 def is_uk(uid):
@@ -352,31 +368,22 @@ async def karta_start(chat_id, context, uid, other=False):
         text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER)
     else:
         text = kt(uid, "ASK", T.KARTA_ASK).format(year=T.KARTA_YEAR)
-    db.kv(f"karta_other:{uid}", "1" if other else "")
-    # Год выбирают кнопками: на некоторых телефонах поле для сообщения почти не видно.
-    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=karta_decades_kb())
+    # На некоторых телефонах (Android) синяя кнопка приложения и нижнее меню сжимают поле для сообщения
+    # почти до нуля. На время ввода даты убираем и то и другое, после прогноза возвращаем.
+    await set_app_button(context.bot, chat_id, False)
+    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=ReplyKeyboardRemove())
 
 
-def karta_decades_kb():
-    now = datetime.now().year
-    decades = [f"{d}–{min(d + 9, now)}" for d in range(1930, now + 1, 10)]
-    rows = [[(t, "kd:" + t[:4]) for t in decades[i:i + 3]] for i in range(0, len(decades), 3)]
-    return kb(rows)
+async def set_app_button(bot_, chat_id, on):
+    try:
+        await bot_.set_chat_menu_button(chat_id=chat_id, menu_button=MenuButtonDefault() if on else MenuButtonCommands())
+    except Exception as e:
+        log.warning("menu button: %s", e)
 
 
-async def karta_pick_year(q, uid, decade):
-    """Второй шаг: кнопки с годами выбранного десятилетия."""
-    now = datetime.now().year
-    years = [y for y in range(decade, decade + 10) if y <= now]
-    rows = [[(str(y), f"ky:{y}") for y in years[i:i + 5]] for i in range(0, len(years), 5)]
-    rows.append([(kt(uid, "BTN_BACK", T.BTN_BACK), "kd:back")])
-    other = db.kv(f"karta_other:{uid}") == "1"
-    text = kt(uid, "PICK_YEAR_OTHER", T.KARTA_PICK_YEAR_OTHER) if other else kt(uid, "PICK_YEAR", T.KARTA_PICK_YEAR)
-    await q.edit_message_text(text, parse_mode=HTML, reply_markup=kb(rows))
-
-
-async def karta_result(chat_id, context, uid, birth_year):
-    a, n = karta_numbers(birth_year)
+async def karta_result(chat_id, context, uid, d):
+    """d: дата рождения. Расчёт только по году (система Елены), дату показываем человеку."""
+    a, n = karta_numbers(d.year)
     uk = is_uk(uid)
     ru_name, roman = T.ARKAN_NAMES[n]
     names = T.ARKAN_NAMES_UK if uk else {k: v[0] for k, v in T.ARKAN_NAMES.items()}
@@ -385,13 +392,16 @@ async def karta_result(chat_id, context, uid, birth_year):
     db.log_ev(uid, "karta", ru_name)
     if uk:
         db.log_ev(uid, "karta_uk", ru_name)
-    db.kv(f"karta:{uid}", f"год рождения {birth_year}, аркан года {ru_name}" + (", по-украински" if uk else ""))
+    db.kv(f"karta:{uid}", f"дата рождения {d:%d.%m.%Y}, аркан года {ru_name}" + (", по-украински" if uk else ""))
     y = T.KARTA_YEAR
     head = kt(uid, "HEAD", T.KARTA_HEAD).format(year=y, name=names[n], roman=roman, birth=names[a],
-                                                fon=T.KARTA_FON_UK if uk else T.KARTA_FON)
+                                                fon=T.KARTA_FON_UK if uk else T.KARTA_FON, date=f"{d:%d.%m.%Y}")
     text = head + body + kt(uid, "TAIL", T.KARTA_TAIL)
     media = T.KARTA_CARD_PHOTO.format(n=n)
     media = media if media_path(media) else T.KARTA_PHOTO
+    # возвращаем кнопку приложения и нижнее меню, потом прогноз с кнопками
+    await set_app_button(context.bot, chat_id, True)
+    await context.bot.send_message(chat_id, kt(uid, "MENU_BACK", T.KARTA_MENU_BACK), reply_markup=kb_bottom(uid))
     markup = kb([[(kt(uid, "BTN_MORE", T.BTN_KARTA_MORE).format(year=y), "write:karta")],
                  [(kt(uid, "BTN_OTHER", T.BTN_KARTA_OTHER), "karta2")], [(kt(uid, "BTN_HOME", T.BTN_HOME), "home")]])
     await send(context.bot, chat_id, text, markup, media)
@@ -433,14 +443,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data in ("kl:ru", "kl:uk"):
         db.kv(f"lang:{uid}", data[3:])
         await karta_start(chat_id, context, uid)
-    elif data == "kd:back":
-        other = db.kv(f"karta_other:{uid}") == "1"
-        text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER) if other else kt(uid, "ASK", T.KARTA_ASK).format(year=T.KARTA_YEAR)
-        await q.edit_message_text(text, parse_mode=HTML, reply_markup=karta_decades_kb())
-    elif data.startswith("kd:"):
-        await karta_pick_year(q, uid, int(data[3:]))
-    elif data.startswith("ky:"):
-        await karta_result(chat_id, context, uid, int(data[3:]))
     elif data == "karta2":
         await karta_start(chat_id, context, uid, other=True)
     elif data == "products":
@@ -536,13 +538,13 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                        reply_markup=kb([[(T.BTN_SEND, "bc_go")], [(T.BTN_EDIT, "bc_edit"), (T.BTN_NOT_NOW, "bc_no")]]))
         return
 
-    # 4а) Человек пишет год рождения для прогноза на год
+    # 4а) Человек пишет дату рождения для прогноза на год
     if st == "karta":
-        y = parse_year(text)
-        if y:
-            await karta_result(chat_id, context, uid, y)
+        d = parse_date(text)
+        if d:
+            await karta_result(chat_id, context, uid, d)
         else:
-            await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML, reply_markup=karta_decades_kb())
+            await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML)
         return
 
     # 4) Человек задаёт вопрос: передаём админам
