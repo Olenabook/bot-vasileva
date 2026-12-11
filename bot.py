@@ -816,10 +816,37 @@ async def pere_letter_done(chat_id, context, uid):
     state(uid, "")
     db.kv(f"pere_q:{uid}", "done")
     db.log_ev(uid, "pere_done")
+    await pere_to_owner(context, uid)
     await set_app_button(context.bot, chat_id, True)
     await context.bot.send_message(chat_id, pere_letter(uid), parse_mode=HTML, reply_markup=kb_bottom(uid))
     await context.bot.send_message(chat_id, T.PERE_LETTER_ASK, parse_mode=HTML,
                                    reply_markup=kb([[(T.BTN_PERE_KEEP, "pr:keep")], [(T.BTN_PERE_SELF, "pr:self")]]))
+
+
+async def pere_to_owner(context, uid):
+    """Все ответы «Пересборки» видит только Елена (первый номер в ADMIN_ID), администратору они не приходят."""
+    if not config.ADMIN_IDS:
+        return
+    owner = config.ADMIN_IDS[0]
+    u = db.user(uid) or {}
+    name = esc(u.get("name") or "")
+    who_ = f"{name} (@{esc(u['username'])})" if u.get("username") else name
+    lines, media = [], []
+    for n in range(1, 10):
+        v = db.kv(f"pere_a:{uid}:{n}") or ""
+        if v.startswith("§media:"):
+            media.append(int(v.split(":")[1]))
+            v = T.OWNER_PERE_VOICE
+        else:
+            v = esc(v)
+        lines.append(f"<b>{n}.</b> {esc(re.sub('<[^>]+>', '', T.PERE_Q[n]).splitlines()[0])}\n{v}")
+    try:
+        await context.bot.send_message(owner, T.OWNER_PERE_ANSWERS.format(who=who_, answers="\n\n".join(lines))[:4000],
+                                       parse_mode=HTML)
+        for mid in media:
+            await context.bot.copy_message(owner, uid, mid)
+    except Exception as e:
+        log.warning("pere to owner: %s", e)
 
 
 async def pere_final(chat_id, context):
