@@ -187,7 +187,7 @@ async def after_start(context, chat_id, uid, src, is_new):
     if launch and await launch.on_start(context, chat_id, uid, src):
         pass  # продажи: карточка запуска, воронка-магнит или тест по метке
     elif src in T.PRODUCTS:
-        await show_product(chat_id, context, src)
+        await show_product(chat_id, context, src, uid=uid)
     elif src == "ask":
         await ask_start(chat_id, context, uid)
     elif src == "about":
@@ -242,9 +242,14 @@ async def show_products(chat_id, context, edit_msg=None, uid=0):
     await context.bot.send_message(chat_id, T.PRODUCTS_TITLE, parse_mode=HTML, reply_markup=kb(rows))
 
 
-async def show_product(chat_id, context, key, edit_msg=None):
+async def show_product(chat_id, context, key, edit_msg=None, uid=0):
     name, text = T.PRODUCTS[key]
-    markup = kb([[(T.BTN_WRITE_ME, f"write:{key}")], [(T.BTN_BACK, "products"), (T.BTN_HOME, "home")]])
+    rows = [[(T.BTN_WRITE_ME, f"write:{key}")], [(T.BTN_BACK, "products"), (T.BTN_HOME, "home")]]
+    if T.PRICES.get(key):
+        rows.insert(0, [(T.BTN_WANT, f"want:{key}")])
+    elif config.is_admin(uid):  # цены ещё нет: админы видят кнопку, чтобы проверить оплату
+        rows.insert(0, [(T.BTN_WANT_ADMIN, f"want:{key}")])
+    markup = kb(rows)
     media = T.PRODUCT_PHOTOS.get(key)
     if edit_msg and edit_msg.text and not media_path(media):
         try:
@@ -290,7 +295,7 @@ async def show_admin(chat_id, context, edit_msg=None):
     total, week, src = db.stats()
     sources = "\n".join(f"• {esc(s)}: {n}" for s, n in src) or "• пока никого"
     text = T.ADMIN_MENU.format(total=total, week=week, sources=sources)
-    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_STATS, "adm")]]
+    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_POST, "wp")], [(T.BTN_STATS, "adm")]]
     if launch:
         rows = launch.admin_rows() + rows
     markup = kb(rows)
@@ -449,7 +454,18 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show_products(chat_id, context, q.message, uid)
     elif data.startswith("prod:") and data[5:] in T.PRODUCTS:
         db.log_ev(uid, "product", data[5:])
-        await show_product(chat_id, context, data[5:], q.message)
+        await show_product(chat_id, context, data[5:], q.message, uid)
+    elif data.startswith("want:") and data[5:] in T.PRODUCTS:
+        await pay_start(chat_id, context, uid, data[5:])
+    elif config.is_admin(uid) and data[:3] in ("po:", "pn:"):
+        await pay_decide(q, context, uid, data[3:], data[:3] == "po:")
+    elif config.is_admin(uid) and data == "wp":
+        await post_preview(chat_id, context, uid)
+    elif config.is_admin(uid) and data == "wp_go":
+        await post_publish(chat_id, context, uid)
+    elif config.is_admin(uid) and data == "wp_no":
+        state(uid, "")
+        await context.bot.send_message(chat_id, T.POST_CANCELLED)
     elif data.startswith("write:"):
         await ask_start(chat_id, context, uid, data[6:])
     elif data == "ask_cancel":
@@ -547,6 +563,11 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML)
         return
 
+    # 4б) Человек присылает квитанцию об оплате
+    if st.startswith("pay:"):
+        await pay_receipt(context, msg, u, st[4:])
+        return
+
     # 4) Человек задаёт вопрос: передаём админам
     if st.startswith("ask"):
         topic = st.split(":", 1)[1] if ":" in st else ""
@@ -578,6 +599,115 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # 6) Всё остальное: мягко возвращаем в меню
     await msg.reply_text(T.UNKNOWN, reply_markup=kb_bottom(uid))
+
+
+# ================== оплата на карту: квитанцию проверяет человек ==================
+
+def product_price(key):
+    return T.PRICES.get(key) or "уточняется"
+
+
+async def pay_start(chat_id, context, uid, key):
+    name = T.PRODUCTS[key][0]
+    db.log_ev(uid, "want", key)
+    if not config.PAY_CARD:
+        await context.bot.send_message(chat_id, T.PAY_NO_CARD, reply_markup=kb([[(T.BTN_WRITE_ME, f"write:{key}")]]))
+        await notify_admins(context.bot, T.ADMIN_PAY_NO_CARD)
+        return
+    state(uid, f"pay:{key}")
+    card = " ".join(config.PAY_CARD[i:i + 4] for i in range(0, len(config.PAY_CARD), 4))
+    await context.bot.send_message(chat_id, T.PAY_REQ.format(name=esc(name), price=esc(product_price(key)), card=card),
+                                   parse_mode=HTML, reply_markup=kb([[(T.BTN_CANCEL, "ask_cancel")]]))
+
+
+async def pay_receipt(context, msg, u, key):
+    uid, chat_id = u.id, msg.chat_id
+    if not (msg.photo or msg.document):
+        await msg.reply_text(T.PAY_NEED_PHOTO, reply_markup=kb([[(T.BTN_CANCEL, "ask_cancel")]]))
+        return
+    if key not in T.PRODUCTS:
+        state(uid, "")
+        return
+    state(uid, "")
+    db.log_ev(uid, "pay_sent", key)
+    pid = str(int(db.kv("pay_n") or 0) + 1)
+    db.kv("pay_n", pid)
+    db.kv(f"pay:{pid}", f"{uid}|{key}|wait")
+    head = T.ADMIN_PAY.format(who=who(u), uid=uid, name=esc(T.PRODUCTS[key][0]), price=esc(product_price(key)))
+    markup = kb([[(T.BTN_PAY_OK, f"po:{pid}")], [(T.BTN_PAY_NO, f"pn:{pid}")]])
+    sent = []
+    for a in config.ADMIN_IDS:
+        try:
+            m = await context.bot.copy_message(a, chat_id, msg.message_id, caption=head, parse_mode=HTML, reply_markup=markup)
+            sent.append(f"{a}:{m.message_id}")
+        except Exception as e:
+            log.warning("receipt to admin %s: %s", a, e)
+    db.kv(f"paymsg:{pid}", ",".join(sent))
+    await msg.reply_text(T.PAY_SENT, reply_markup=kb_bottom(uid))
+
+
+async def pay_decide(q, context, admin_id, pid, ok):
+    rec = db.kv(f"pay:{pid}") or ""
+    if rec.count("|") != 2:
+        return
+    uid, key, status = rec.split("|")
+    admin_name = esc(q.from_user.first_name or "админ")
+    if status != "wait":
+        await context.bot.send_message(admin_id, T.ADMIN_PAY_ALREADY.format(admin=esc(status.split(":", 1)[-1])))
+        return
+    db.kv(f"pay:{pid}", f"{uid}|{key}|{'ok' if ok else 'no'}:{q.from_user.first_name or 'админ'}")  # сразу: второй не выдаст повторно
+    name = T.PRODUCTS[key][0]
+    try:
+        if ok:
+            db.log_ev(int(uid), "paid", key)
+            await context.bot.send_message(int(uid), T.PAY_OK_USER.format(name=esc(name), deliver=T.PAY_DELIVER.get(key, T.PAY_DELIVER_DEFAULT)),
+                                           parse_mode=HTML, reply_markup=kb_bottom(int(uid)))
+        else:
+            await context.bot.send_message(int(uid), T.PAY_NO_USER, reply_markup=kb(
+                [[(T.BTN_PAY_AGAIN, f"want:{key}")], [(T.BTN_WRITE_ME, f"write:{key}")]]))
+    except Exception as e:
+        log.warning("pay answer %s: %s", uid, e)
+    note = (T.ADMIN_PAY_DONE if ok else T.ADMIN_PAY_REJECTED).format(admin=admin_name, name=esc(name))
+    for item in (db.kv(f"paymsg:{pid}") or "").split(","):
+        if ":" not in item:
+            continue
+        a, mid = item.split(":")
+        try:
+            await context.bot.edit_message_reply_markup(int(a), int(mid), reply_markup=None)
+        except Exception:
+            pass
+        try:
+            await context.bot.send_message(int(a), note, parse_mode=HTML, reply_to_message_id=int(mid))
+        except Exception as e:
+            log.warning("pay note %s: %s", a, e)
+
+
+# ================== приветственный пост в канал ==================
+
+async def post_preview(chat_id, context, uid):
+    state(uid, "wp_ready")
+    await context.bot.send_message(chat_id, T.CHANNEL_POST, parse_mode=HTML, disable_web_page_preview=True)
+    await context.bot.send_message(chat_id, T.POST_PREVIEW.format(channel=T.POST_CHANNEL),
+                                   reply_markup=kb([[(T.BTN_POST_GO, "wp_go")], [(T.BTN_NOT_NOW, "wp_no")]]))
+
+
+async def post_publish(chat_id, context, uid):
+    if state(uid) != "wp_ready":
+        return  # повторное нажатие ничего не публикует
+    state(uid, "")
+    ch = T.POST_CHANNEL
+    try:
+        m = await context.bot.send_message(ch, T.CHANNEL_POST, parse_mode=HTML, disable_web_page_preview=True)
+    except Exception as e:
+        await context.bot.send_message(chat_id, T.POST_FAIL.format(channel=ch, err=esc(str(e)[:200])))
+        return
+    try:
+        await context.bot.pin_chat_message(ch, m.message_id, disable_notification=True)
+        note = T.POST_DONE
+    except Exception as e:
+        log.warning("pin: %s", e)
+        note = T.POST_NOT_PINNED
+    await notify_admins(context.bot, note.format(channel=ch))
 
 
 # ================== рассылка ==================
