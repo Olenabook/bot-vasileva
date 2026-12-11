@@ -79,3 +79,9 @@ def kv(key, value=None):
 def log_ev(uid, ev, extra=""):
     with conn() as c:
         c.execute("INSERT INTO events (user_id, ev, extra, at) VALUES (?,?,?,?)", (uid, ev, extra, int(time.time())))
+
+
+def kv_keys(prefix):
+    """Все ключи kv, которые начинаются с prefix (например, «pere_mail:»)."""
+    with conn() as c:
+        return [r[0] for r in c.execute("SELECT key FROM kv WHERE key LIKE ?", (prefix + "%",)).fetchall()]
