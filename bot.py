@@ -585,6 +585,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await context.bot.send_message(target, T.ANSWER_FROM_OWNER.format(owner=T.OWNER_ROD, text=esc(msg.caption or "")).rstrip(),
                                                parse_mode=HTML)
                 await context.bot.copy_message(target, chat_id, msg.message_id)
+            db.kv(f"pere_fbreq:{target}", "")  # ответ дан: значок 🙏 в списке убирается
             await msg.reply_text(T.PERE_FB_SENT, reply_markup=kb_bottom(uid))
         except Exception:
             await msg.reply_text(T.ADMIN_ANSWER_FAIL, reply_markup=kb_bottom(uid))
@@ -932,6 +933,8 @@ async def pere_list(chat_id, context, page=0, edit_msg=None):
         u = db.user(uid) or {}
         day = datetime.fromtimestamp(at, config.TZ).strftime("%d.%m") if at else ""
         st = T.PERE_ST_DONE if v == "done" else T.PERE_ST_STEP.format(n=v)
+        if db.kv(f"pere_fbreq:{uid}") == "1":
+            st = T.PERE_ST_FB
         rows.append([(f"{u.get('name') or uid} · {day} · {st}", f"pv:{uid}")])
     nav = []
     if page > 0:
@@ -974,7 +977,7 @@ async def krug_fix(chat_id, context):
 async def pere_final(chat_id, context):
     await context.bot.send_message(chat_id, T.PERE_FINAL, parse_mode=HTML, reply_markup=kb([
         [(T.BTN_PERE_DIAG, "prod:diag")], [(T.BTN_PERE_PRAKT, "prod:hozyayka")], [(T.BTN_PERE_SOPROV, "prod:soprov")],
-        [(T.BTN_PERE_WRITE, "write:pere")], [(T.BTN_HOME, "home")]]))
+        [(T.BTN_PERE_WRITE, "write:pere")], [(T.BTN_PERE_FB_REQ, "pr:fb")], [(T.BTN_HOME, "home")]]))
 
 
 async def pere_callback(q, context, uid, chat_id, data):
@@ -991,6 +994,7 @@ async def pere_callback(q, context, uid, chat_id, data):
         for n in range(1, 10):
             db.kv(f"pere_a:{uid}:{n}", "")
         db.kv(f"pere_q:{uid}", "")
+        db.kv(f"pere_fbreq:{uid}", "")
         await pere_intro(chat_id, context, uid)
     elif data == "pr:next":
         raw = db.kv(f"pere_q:{uid}") or ""
@@ -1006,6 +1010,19 @@ async def pere_callback(q, context, uid, chat_id, data):
         except Exception:
             pass
         await pere_final(chat_id, context)
+    elif data == "pr:fb":  # женщина просит обратную связь: сразу обоим админам ответы и кнопка
+        if db.kv(f"pere_fbreq:{uid}") == "1":
+            await context.bot.send_message(chat_id, T.PERE_FB_REQ_AGAIN)
+            return
+        db.kv(f"pere_fbreq:{uid}", "1")
+        db.log_ev(uid, "pere_fb_req")
+        await context.bot.send_message(chat_id, T.PERE_FB_REQ_OK)
+        for a in config.ADMIN_IDS:
+            try:
+                await context.bot.send_message(a, T.OWNER_PERE_FB_REQ.format(who=pere_who(uid)), parse_mode=HTML)
+                await pere_send_answers(context, a, uid)
+            except Exception as e:
+                log.warning("pere fb request %s: %s", a, e)
     elif data == "pr:yes":
         await context.bot.send_message(chat_id, T.PERE_YES, reply_markup=kb([[(T.BTN_PERE_WRITE, "write:pere")]]))
     elif data == "pr:no":
