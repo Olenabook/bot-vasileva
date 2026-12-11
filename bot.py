@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import datetime, timedelta
 
-from telegram import (BotCommand, ReplyKeyboardRemove, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
+from telegram import (BotCommand, BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp,
                       ReplyKeyboardMarkup, Update, WebAppInfo)
 from telegram.constants import ParseMode
 from telegram.error import Forbidden
@@ -352,9 +352,27 @@ async def karta_start(chat_id, context, uid, other=False):
         text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER)
     else:
         text = kt(uid, "ASK", T.KARTA_ASK).format(year=T.KARTA_YEAR)
-    # Убираем нижнее меню на время ввода: на телефоне оно закрывало поле для сообщения.
-    # Меню вернётся сразу после прогноза.
-    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=ReplyKeyboardRemove())
+    db.kv(f"karta_other:{uid}", "1" if other else "")
+    # Год выбирают кнопками: на некоторых телефонах поле для сообщения почти не видно.
+    await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=karta_decades_kb())
+
+
+def karta_decades_kb():
+    now = datetime.now().year
+    decades = [f"{d}–{min(d + 9, now)}" for d in range(1930, now + 1, 10)]
+    rows = [[(t, "kd:" + t[:4]) for t in decades[i:i + 3]] for i in range(0, len(decades), 3)]
+    return kb(rows)
+
+
+async def karta_pick_year(q, uid, decade):
+    """Второй шаг: кнопки с годами выбранного десятилетия."""
+    now = datetime.now().year
+    years = [y for y in range(decade, decade + 10) if y <= now]
+    rows = [[(str(y), f"ky:{y}") for y in years[i:i + 5]] for i in range(0, len(years), 5)]
+    rows.append([(kt(uid, "BTN_BACK", T.BTN_BACK), "kd:back")])
+    other = db.kv(f"karta_other:{uid}") == "1"
+    text = kt(uid, "PICK_YEAR_OTHER", T.KARTA_PICK_YEAR_OTHER) if other else kt(uid, "PICK_YEAR", T.KARTA_PICK_YEAR)
+    await q.edit_message_text(text, parse_mode=HTML, reply_markup=kb(rows))
 
 
 async def karta_result(chat_id, context, uid, birth_year):
@@ -374,8 +392,6 @@ async def karta_result(chat_id, context, uid, birth_year):
     text = head + body + kt(uid, "TAIL", T.KARTA_TAIL)
     media = T.KARTA_CARD_PHOTO.format(n=n)
     media = media if media_path(media) else T.KARTA_PHOTO
-    # сначала возвращаем нижнее меню, потом прогноз с кнопками
-    await context.bot.send_message(chat_id, kt(uid, "MENU_BACK", T.KARTA_MENU_BACK), reply_markup=kb_bottom(uid))
     markup = kb([[(kt(uid, "BTN_MORE", T.BTN_KARTA_MORE).format(year=y), "write:karta")],
                  [(kt(uid, "BTN_OTHER", T.BTN_KARTA_OTHER), "karta2")], [(kt(uid, "BTN_HOME", T.BTN_HOME), "home")]])
     await send(context.bot, chat_id, text, markup, media)
@@ -417,6 +433,14 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data in ("kl:ru", "kl:uk"):
         db.kv(f"lang:{uid}", data[3:])
         await karta_start(chat_id, context, uid)
+    elif data == "kd:back":
+        other = db.kv(f"karta_other:{uid}") == "1"
+        text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER) if other else kt(uid, "ASK", T.KARTA_ASK).format(year=T.KARTA_YEAR)
+        await q.edit_message_text(text, parse_mode=HTML, reply_markup=karta_decades_kb())
+    elif data.startswith("kd:"):
+        await karta_pick_year(q, uid, int(data[3:]))
+    elif data.startswith("ky:"):
+        await karta_result(chat_id, context, uid, int(data[3:]))
     elif data == "karta2":
         await karta_start(chat_id, context, uid, other=True)
     elif data == "products":
@@ -518,7 +542,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if y:
             await karta_result(chat_id, context, uid, y)
         else:
-            await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML, reply_markup=ReplyKeyboardRemove())
+            await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML, reply_markup=karta_decades_kb())
         return
 
     # 4) Человек задаёт вопрос: передаём админам
