@@ -343,7 +343,7 @@ async def karta_choose(chat_id, context, uid):
     state(uid, "")
     db.log_ev(uid, "karta_open")
     await context.bot.send_message(chat_id, T.KARTA_LANG.format(year=T.KARTA_YEAR), parse_mode=HTML,
-                                   reply_markup=kb([[(T.BTN_LANG_RU, "kl:ru")], [(T.BTN_LANG_UK, "kl:uk")]]))
+                                   reply_markup=kb([[(T.BTN_LANG_UK, "kl:uk"), (T.BTN_LANG_RU, "kl:ru")]]))
 
 
 async def karta_start(chat_id, context, uid, other=False):
