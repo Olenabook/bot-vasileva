@@ -158,8 +158,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     src = (context.args[0] if context.args else "")[:40]
     is_new = db.touch_user(u.id, u.full_name, u.username or "", src)
-    if state(u.id) == "karta":  # человек не дописал дату: возвращаем кнопку приложения
-        await set_app_button(context.bot, chat_id, True)
+    await restore_app_button(context.bot, chat_id, u.id)  # человек не дописал дату или вопрос
     state(u.id, "")
     db.log_ev(u.id, "start", src)
     if is_new:
@@ -284,6 +283,8 @@ async def show_contacts(chat_id, context, uid=0):
 
 async def ask_start(chat_id, context, uid, topic=""):
     state(uid, f"ask:{topic}")
+    # На Android синяя кнопка приложения сжимает поле для сообщения почти до нуля: убираем её, пока человек пишет.
+    await set_app_button(context.bot, chat_id, False)
     if topic == "karta" and is_uk(uid):
         text, cancel = T.KARTA_UK["Q"], T.KARTA_UK["BTN_CANCEL"]
     else:
@@ -379,6 +380,13 @@ async def karta_start(chat_id, context, uid, other=False):
     await context.bot.send_message(chat_id, text, parse_mode=HTML, reply_markup=ReplyKeyboardRemove())
 
 
+async def restore_app_button(bot_, chat_id, uid):
+    """Вернуть кнопку приложения, если человек ушёл из ввода даты или вопроса."""
+    st = state(uid)
+    if st == "karta" or st.startswith("ask"):
+        await set_app_button(bot_, chat_id, True)
+
+
 async def set_app_button(bot_, chat_id, on):
     try:
         await bot_.set_chat_menu_button(chat_id=chat_id, menu_button=MenuButtonDefault() if on else MenuButtonCommands())
@@ -439,6 +447,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if launch and data.startswith("lc:"):
         await launch.on_callback(update, context, data)
     elif data == "home":
+        await restore_app_button(context.bot, chat_id, uid)
         state(uid, "")
         await context.bot.send_message(chat_id, T.MENU_HINT, reply_markup=kb_bottom(uid))
     elif data == "about":
@@ -469,6 +478,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("write:"):
         await ask_start(chat_id, context, uid, data[6:])
     elif data == "ask_cancel":
+        await restore_app_button(context.bot, chat_id, uid)
         state(uid, "")
         await context.bot.send_message(chat_id, T.ASK_CANCELLED, reply_markup=kb_bottom(uid))
     elif config.is_admin(uid) and data == "adm":
@@ -507,6 +517,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # 1) Кнопки нижнего меню всегда первыми: человек не «застревает» в вопросе или рассылке
     if text in menu_buttons():
+        await restore_app_button(context.bot, chat_id, uid)
         state(uid, "")
         if not await gate_ok(context.bot, chat_id, uid):
             return
@@ -571,6 +582,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # 4) Человек задаёт вопрос: передаём админам
     if st.startswith("ask"):
         topic = st.split(":", 1)[1] if ":" in st else ""
+        await set_app_button(context.bot, chat_id, True)
         state(uid, "")
         db.log_ev(uid, "question", topic)
         head = T.ADMIN_QUESTION.format(who=who(u), uid=uid, text=esc(text or msg.caption or "(голосовое или файл ниже)"))
