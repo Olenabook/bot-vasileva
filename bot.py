@@ -14,7 +14,7 @@ from telegram import (BotCommand, ReplyKeyboardRemove, MenuButtonCommands, MenuB
                       ReplyKeyboardMarkup, Update, WebAppInfo)
 from telegram.constants import ParseMode
 from telegram.error import Forbidden
-from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes,
+from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
                           MessageHandler, filters)
 
 import config
@@ -167,7 +167,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total, _, _ = db.stats()
         if not config.is_admin(u.id):
             await notify_admins(context.bot, T.ADMIN_NEW_USER.format(who=who(u), src=esc(src or "напрямую"), total=total))
-    elif src != "karta":  # по ссылке на прогноз сразу просим дату, без «С возвращением»
+    elif src not in ("karta", "pere"):  # по ссылке на прогноз или «Пересборку» сразу к делу, без «С возвращением»
         await update.message.reply_text(T.WELCOME_BACK.format(name=esc(u.first_name)), parse_mode=HTML,
                                         reply_markup=kb_bottom(u.id))
     if not await gate_ok(context.bot, chat_id, u.id, src, is_new):
@@ -179,7 +179,7 @@ async def after_start(context, chat_id, uid, src, is_new):
     """Что делать после старта (и после подписки на канал): подарок новым и раздел по метке ?start=..."""
     if (is_new or src == "gift") and T.GIFT_FILE:
         await send_gift(context.bot, chat_id, uid)
-    if is_new and src != "karta":
+    if is_new and src not in ("karta", "pere"):
         await context.bot.send_message(chat_id, T.KARTA_OFFER.format(year=T.KARTA_YEAR), parse_mode=HTML,
                                        reply_markup=kb([[(T.BTN_KARTA_GO, "karta")]]))
     # Метка ?start=... может сразу открывать раздел: ?start=p1 → продукт p1, ?start=ask → вопрос, ?start=about
@@ -193,6 +193,8 @@ async def after_start(context, chat_id, uid, src, is_new):
         await show_about(chat_id, context, uid)
     elif src == "karta":
         await karta_choose(chat_id, context, uid)
+    elif src == "pere":
+        await pere_open(chat_id, context, uid)
 
 
 async def send_gift(bot, chat_id, uid):
@@ -296,7 +298,8 @@ async def show_admin(chat_id, context, edit_msg=None):
     total, week, src = db.stats()
     sources = "\n".join(f"• {esc(s)}: {n}" for s, n in src) or "• пока никого"
     text = T.ADMIN_MENU.format(total=total, week=week, sources=sources)
-    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_POST, "wp")], [(T.BTN_STATS, "adm")]]
+    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp")],
+            [(T.BTN_STATS, "adm")]]
     if launch:
         rows = launch.admin_rows() + rows
     markup = kb(rows)
@@ -383,7 +386,7 @@ async def karta_start(chat_id, context, uid, other=False):
 async def restore_app_button(bot_, chat_id, uid):
     """Вернуть кнопку приложения, если человек ушёл из ввода даты или вопроса."""
     st = state(uid)
-    if st == "karta" or st.startswith("ask"):
+    if st == "karta" or st.startswith("ask") or st.startswith("pere:"):
         await set_app_button(bot_, chat_id, True)
 
 
@@ -468,6 +471,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await pay_start(chat_id, context, uid, data[5:])
     elif config.is_admin(uid) and data[:3] in ("po:", "pn:"):
         await pay_decide(q, context, uid, data[3:], data[:3] == "po:")
+    elif data.startswith("pr:"):
+        await pere_callback(q, context, uid, chat_id, data)
+    elif config.is_admin(uid) and data == "kp":
+        await krug_preview(chat_id, context, uid)
+    elif config.is_admin(uid) and data == "kp_go":
+        await krug_publish(chat_id, context, uid)
     elif config.is_admin(uid) and data == "wp":
         await post_preview(chat_id, context, uid)
     elif config.is_admin(uid) and data == "wp_go":
@@ -574,6 +583,11 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML)
         return
 
+    # 4в) «Пересборка»: ответ на вопрос (текст или голосовое)
+    if st.startswith("pere:"):
+        await pere_answer(context, msg, uid, st)
+        return
+
     # 4б) Человек присылает квитанцию об оплате
     if st.startswith("pay:"):
         await pay_receipt(context, msg, u, st[4:])
@@ -590,6 +604,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             title = launch.topic_title(topic) if launch else ""
             if topic == "karta":
                 title = T.KARTA_TOPIC.format(year=T.KARTA_YEAR) + f" ({db.kv(f'karta:{uid}') or ''})"
+            if topic == "pere":
+                title = "Пересборка"
             title = title or T.PRODUCTS.get(topic, (topic,))[0]
             head = f"Тема: <b>{esc(title)}</b>\n" + head
         for a in config.ADMIN_IDS:
@@ -722,6 +738,216 @@ async def post_publish(chat_id, context, uid):
     await notify_admins(context.bot, note.format(channel=ch))
 
 
+# ================== «Пересборка» (подарок для женского круга, ?start=pere) ==================
+
+async def pere_subscribed(bot_, uid):
+    try:
+        m = await bot_.get_chat_member(T.PERE_CHANNEL, uid)
+        return m.status in ("member", "administrator", "creator", "restricted")
+    except Exception as e:  # бот не может проверить канал: пропускаем, чтобы подарок не сломался
+        log.warning("pere sub check: %s", e)
+        return True
+
+
+async def pere_open(chat_id, context, uid):
+    db.log_ev(uid, "pere_open")
+    state(uid, "")
+    if not await pere_subscribed(context.bot, uid):
+        url = "https://t.me/" + T.PERE_CHANNEL.lstrip("@")
+        await context.bot.send_message(chat_id, T.PERE_GATE, parse_mode=HTML,
+                                       reply_markup=kb([[(T.BTN_PERE_SUB, url)], [(T.BTN_PERE_CHECK, "pr:chk")]]))
+        return
+    await pere_intro(chat_id, context, uid)
+
+
+async def pere_intro(chat_id, context, uid):
+    raw = db.kv(f"pere_q:{uid}") or ""
+    q = int(raw) if raw.isdigit() else 0
+    if 1 <= q <= 9:  # прервалась: продолжаем с того же вопроса
+        await context.bot.send_message(chat_id, T.PERE_RESUME)
+        await pere_ask(chat_id, context, uid, q, resume=True)
+        return
+    if db.kv(f"pere_q:{uid}") == "done":
+        await context.bot.send_message(chat_id, T.PERE_DONE_BEFORE, reply_markup=kb(
+            [[(T.BTN_PERE_AGAIN, "pr:new")], [(T.BTN_HOME, "home")]]))
+        return
+    await send(context.bot, chat_id, T.PERE_INTRO, kb([[(T.BTN_PERE_GO, "pr:go")]]), T.PERE_PHOTO)
+
+
+async def pere_ask(chat_id, context, uid, n, resume=False):
+    db.kv(f"pere_q:{uid}", n)
+    state(uid, f"pere:{n}")
+    await set_app_button(context.bot, chat_id, False)  # на Android кнопка приложения прячет поле для ответа
+    head = T.PERE_STEPS[n] + "\n\n" if n in T.PERE_STEPS and not resume else ""
+    await context.bot.send_message(chat_id, head + T.PERE_Q_HEAD.format(n=n) + T.PERE_Q[n], parse_mode=HTML)
+
+
+async def pere_answer(context, msg, uid, st):
+    chat_id = msg.chat_id
+    if st == "pere:wait":  # ждём «Дальше», а человек пишет: просто показываем следующий шаг
+        await pere_ask(chat_id, context, uid, int(db.kv(f"pere_q:{uid}") or 1))
+        return
+    n = int(st.split(":")[1])
+    if msg.text:
+        db.kv(f"pere_a:{uid}:{n}", msg.text[:1500])
+    elif msg.voice or msg.audio or msg.video_note:
+        db.kv(f"pere_a:{uid}:{n}", f"§media:{msg.message_id}")
+    else:
+        await msg.reply_text(T.PERE_ONLY_ANSWER)
+        return
+    if n in T.PERE_AFTER:
+        db.kv(f"pere_q:{uid}", n + 1)
+        state(uid, "pere:wait")
+        await context.bot.send_message(chat_id, T.PERE_AFTER[n], reply_markup=kb([[(T.BTN_PERE_NEXT, "pr:next")]]))
+    elif n < 9:
+        await pere_ask(chat_id, context, uid, n + 1)
+    else:
+        await pere_letter_done(chat_id, context, uid)
+
+
+def pere_letter(uid):
+    def a(n):
+        v = db.kv(f"pere_a:{uid}:{n}") or ""
+        return T.PERE_VOICE if v.startswith("§media:") else esc(v)
+    return T.PERE_LETTER.format(a3=a(3), a4=a(4), a6=a(6), a7=a(7), a9=a(9))
+
+
+async def pere_letter_done(chat_id, context, uid):
+    state(uid, "")
+    db.kv(f"pere_q:{uid}", "done")
+    db.log_ev(uid, "pere_done")
+    await set_app_button(context.bot, chat_id, True)
+    await context.bot.send_message(chat_id, pere_letter(uid), parse_mode=HTML, reply_markup=kb_bottom(uid))
+    await context.bot.send_message(chat_id, T.PERE_LETTER_ASK, parse_mode=HTML,
+                                   reply_markup=kb([[(T.BTN_PERE_KEEP, "pr:keep")], [(T.BTN_PERE_SELF, "pr:self")]]))
+
+
+async def pere_final(chat_id, context):
+    await context.bot.send_message(chat_id, T.PERE_FINAL, parse_mode=HTML, reply_markup=kb([
+        [(T.BTN_PERE_DIAG, "prod:diag")], [(T.BTN_PERE_PRAKT, "prod:hozyayka")], [(T.BTN_PERE_SOPROV, "prod:soprov")],
+        [(T.BTN_PERE_WRITE, "write:pere")], [(T.BTN_HOME, "home")]]))
+
+
+async def pere_callback(q, context, uid, chat_id, data):
+    if data == "pr:chk":
+        if await pere_subscribed(context.bot, uid):
+            db.log_ev(uid, "pere_sub")
+            await pere_intro(chat_id, context, uid)
+        else:
+            await context.bot.send_message(chat_id, T.PERE_NOT_YET)
+    elif data == "pr:go":
+        db.log_ev(uid, "pere_start")
+        await pere_ask(chat_id, context, uid, 1)
+    elif data == "pr:new":
+        for n in range(1, 10):
+            db.kv(f"pere_a:{uid}:{n}", "")
+        db.kv(f"pere_q:{uid}", "")
+        await pere_intro(chat_id, context, uid)
+    elif data == "pr:next":
+        raw = db.kv(f"pere_q:{uid}") or ""
+        n = int(raw) if raw.isdigit() else 0
+        if 1 <= n <= 9 and state(uid) == "pere:wait":
+            await pere_ask(chat_id, context, uid, n)
+    elif data in ("pr:keep", "pr:self"):
+        if data == "pr:keep" and db.kv(f"pere_mail:{uid}") != "1":
+            db.kv(f"pere_mail:{uid}", "1")
+            db.log_ev(uid, "pere_mail")
+        try:
+            await q.edit_message_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await pere_final(chat_id, context)
+    elif data == "pr:yes":
+        await context.bot.send_message(chat_id, T.PERE_YES, reply_markup=kb([[(T.BTN_PERE_WRITE, "write:pere")]]))
+    elif data == "pr:no":
+        await context.bot.send_message(chat_id, T.PERE_NO, reply_markup=kb(
+            [[(T.BTN_PERE_DIAG, "prod:diag")], [(T.BTN_PERE_WRITE, "write:pere")]]))
+
+
+async def pere_spring_job(context):
+    """1 марта 2027: возвращаем письма тем, кто нажал «Да, пришлите мне весной». Флажок ставим ДО отправки."""
+    y, mo, d, h = T.PERE_RETURN
+    if datetime.now(config.TZ) < datetime(y, mo, d, h, tzinfo=config.TZ):
+        return
+    ok = fail = 0
+    for key in db.kv_keys("pere_mail:"):
+        if db.kv(key) != "1":
+            continue
+        uid = int(key.split(":")[1])
+        db.kv(key, "sent")
+        try:
+            await context.bot.send_message(uid, T.PERE_SPRING)
+            await context.bot.send_message(uid, pere_letter(uid), parse_mode=HTML)
+            for n in (3, 4, 6, 7, 9):
+                v = db.kv(f"pere_a:{uid}:{n}") or ""
+                if v.startswith("§media:"):
+                    await context.bot.copy_message(uid, uid, int(v.split(":")[1]))
+            await context.bot.send_message(uid, T.PERE_SPRING_ASK, reply_markup=kb(
+                [[(T.BTN_PERE_YES, "pr:yes")], [(T.BTN_PERE_NO, "pr:no")]]))
+            ok += 1
+        except Exception as e:
+            log.warning("pere spring %s: %s", uid, e)
+            fail += 1
+        await asyncio.sleep(0.1)
+    if ok or fail:
+        await notify_admins(context.bot, T.ADMIN_PERE_SPRING.format(ok=ok, fail=fail))
+
+
+# ================== женский круг: группа для поста ==================
+
+async def on_my_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Бота сделали администратором в группе или канале: говорим админам."""
+    m = update.my_chat_member
+    if not m or m.chat.type == "private":
+        return
+    if m.new_chat_member.status == "administrator" and m.old_chat_member.status != "administrator":
+        await notify_admins(context.bot, T.BOT_ADDED.format(title=esc(m.chat.title or "")))
+
+
+async def krug_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/krug в группе: запоминаем её как женский круг (только от админов бота)."""
+    chat, u = update.effective_chat, update.effective_user
+    if not u or not config.is_admin(u.id) or chat.type == "private":
+        return
+    db.kv("krug_chat", chat.id)
+    db.kv("krug_title", chat.title or "")
+    try:
+        await update.effective_message.delete()  # чтобы команда не смущала участниц
+    except Exception:
+        pass
+    await notify_admins(context.bot, T.KRUG_SAVED.format(title=esc(chat.title or "")))
+
+
+async def krug_preview(chat_id, context, uid):
+    if not db.kv("krug_chat"):
+        await context.bot.send_message(chat_id, T.KRUG_NONE)
+        return
+    state(uid, "kp_ready")
+    await send(context.bot, chat_id, T.KRUG_POST, None, T.PERE_PHOTO)
+    await context.bot.send_message(chat_id, T.KRUG_PREVIEW.format(title=esc(db.kv("krug_title") or "")), parse_mode=HTML,
+                                   reply_markup=kb([[(T.BTN_POST_GO, "kp_go")], [(T.BTN_NOT_NOW, "wp_no")]]))
+
+
+async def krug_publish(chat_id, context, uid):
+    if state(uid) != "kp_ready":
+        return  # повторное нажатие ничего не публикует
+    state(uid, "")
+    ch, title = int(db.kv("krug_chat")), esc(db.kv("krug_title") or "")
+    try:
+        with open(media_path(T.PERE_PHOTO), "rb") as f:
+            m = await context.bot.send_photo(ch, f, caption=T.KRUG_POST, parse_mode=HTML)
+    except Exception as e:
+        await context.bot.send_message(chat_id, T.POST_FAIL.format(channel=title, err=esc(str(e)[:200])))
+        return
+    try:
+        await context.bot.pin_chat_message(ch, m.message_id, disable_notification=True)
+        note = T.POST_DONE
+    except Exception as e:
+        log.warning("krug pin: %s", e)
+        note = T.POST_NOT_PINNED
+    await notify_admins(context.bot, note.format(channel=f"«{title}»"))
+
+
 # ================== рассылка ==================
 
 async def broadcast(context, chat_id, uid):
@@ -832,11 +1058,14 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_cmd))
     app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CommandHandler("krug", krug_cmd, filters=filters.ChatType.GROUPS))
+    app.add_handler(ChatMemberHandler(on_my_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(on_callback))
     if launch:
         launch.add_handlers(app)  # /grupa и задачи продаж по расписанию
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_message))
     app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 9:00, один раз в день
+    app.job_queue.run_repeating(pere_spring_job, interval=600, first=120)  # письма «Пересборки» 1 марта 2027
     app.add_error_handler(on_error)
     log.info("Бот запускается")
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
