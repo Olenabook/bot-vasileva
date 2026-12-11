@@ -298,8 +298,8 @@ async def show_admin(chat_id, context, edit_msg=None):
     total, week, src = db.stats()
     sources = "\n".join(f"• {esc(s)}: {n}" for s, n in src) or "• пока никого"
     text = T.ADMIN_MENU.format(total=total, week=week, sources=sources)
-    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp")],
-            [(T.BTN_STATS, "adm")]]
+    rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_PERE_LIST, "pa:0")],
+            [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp"), (T.BTN_KRUG_FIX, "kfix")], [(T.BTN_STATS, "adm")]]
     if launch:
         rows = launch.admin_rows() + rows
     markup = kb(rows)
@@ -473,6 +473,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await pay_decide(q, context, uid, data[3:], data[:3] == "po:")
     elif data.startswith("pr:"):
         await pere_callback(q, context, uid, chat_id, data)
+    elif config.is_admin(uid) and data.startswith("pa:"):
+        await pere_list(chat_id, context, int(data[3:]), q.message)
+    elif config.is_admin(uid) and data.startswith("pv:"):
+        await pere_send_answers(context, chat_id, int(data[3:]))
+    elif config.is_admin(uid) and data.startswith("pf:"):
+        state(uid, f"pfb:{data[3:]}")
+        await context.bot.send_message(chat_id, T.PERE_FB_ASK.format(who=pere_who(int(data[3:]))), parse_mode=HTML,
+                                       reply_markup=kb([[(T.BTN_CANCEL, "ask_cancel")]]))
+    elif config.is_admin(uid) and data == "kfix":
+        await krug_fix(chat_id, context)
     elif config.is_admin(uid) and data == "kp":
         await krug_preview(chat_id, context, uid)
     elif config.is_admin(uid) and data == "kp_go":
@@ -563,6 +573,22 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     st = state(uid)
+
+    # 3а) Админ даёт обратную связь по «Пересборке»: уходит человеку как «Ответ от Елены»
+    if config.is_admin(uid) and st.startswith("pfb:"):
+        target = int(st[4:])
+        state(uid, "")
+        try:
+            if text:
+                await context.bot.send_message(target, T.ANSWER_FROM_OWNER.format(owner=T.OWNER_ROD, text=esc(text)), parse_mode=HTML)
+            else:
+                await context.bot.send_message(target, T.ANSWER_FROM_OWNER.format(owner=T.OWNER_ROD, text=esc(msg.caption or "")).rstrip(),
+                                               parse_mode=HTML)
+                await context.bot.copy_message(target, chat_id, msg.message_id)
+            await msg.reply_text(T.PERE_FB_SENT, reply_markup=kb_bottom(uid))
+        except Exception:
+            await msg.reply_text(T.ADMIN_ANSWER_FAIL, reply_markup=kb_bottom(uid))
+        return
 
     # 3) Админ готовит рассылку: показываем превью
     if config.is_admin(uid) and st == "bc_wait":
@@ -824,29 +850,125 @@ async def pere_letter_done(chat_id, context, uid):
 
 
 async def pere_to_owner(context, uid):
-    """Все ответы «Пересборки» видит только Елена (первый номер в ADMIN_ID), администратору они не приходят."""
+    """Женщина прошла «Пересборку»: ответы сразу приходят Елене (первый номер в ADMIN_ID).
+    Оба админа могут открыть их позже: «Управление» → «Ответы «Пересборки»»."""
     if not config.ADMIN_IDS:
         return
-    owner = config.ADMIN_IDS[0]
+    try:
+        await pere_send_answers(context, config.ADMIN_IDS[0], uid)
+    except Exception as e:
+        log.warning("pere to owner: %s", e)
+
+
+def pere_who(uid):
     u = db.user(uid) or {}
-    name = esc(u.get("name") or "")
-    who_ = f"{name} (@{esc(u['username'])})" if u.get("username") else name
+    name = esc(u.get("name") or str(uid))
+    return f"{name} (@{esc(u['username'])})" if u.get("username") else name
+
+
+async def pere_send_answers(context, chat_id, uid):
+    """Все ответы человека одному админу; под ними «Дать обратную связь». «Ответить» на сообщение тоже работает."""
     lines, media = [], []
     for n in range(1, 10):
         v = db.kv(f"pere_a:{uid}:{n}") or ""
+        if not v:
+            continue
         if v.startswith("§media:"):
             media.append(int(v.split(":")[1]))
             v = T.OWNER_PERE_VOICE
         else:
             v = esc(v)
         lines.append(f"<b>{n}.</b> {esc(re.sub('<[^>]+>', '', T.PERE_Q[n]).splitlines()[0])}\n{v}")
+    if not lines:
+        await context.bot.send_message(chat_id, T.PERE_NO_ANSWERS)
+        return
+    # Длинные ответы делим на несколько сообщений (в одном не больше ~3800 знаков), кнопка под последним
+    parts, cur = [], ""
+    for ln in lines:
+        if cur and len(cur) + len(ln) > 3300:
+            parts.append(cur)
+            cur = ""
+        cur = (cur + "\n\n" + ln) if cur else ln
+    parts.append(cur)
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        text_ = T.OWNER_PERE_ANSWERS.format(who=pere_who(uid), answers=part) if last and i == 0 else (
+            T.OWNER_PERE_ANSWERS.format(who=pere_who(uid), answers=part) if last else
+            (f"🕯 <b>«Пересборка»: ответы от {pere_who(uid)}</b>\n\n" if i == 0 else "") + part)
+        m = await context.bot.send_message(chat_id, text_, parse_mode=HTML,
+                                           reply_markup=kb([[(T.BTN_PERE_FEEDBACK, f"pf:{uid}")]]) if last else None)
+        db.kv(f"q:{m.message_id}", uid)
+    for mid in media:
+        try:
+            m2 = await context.bot.copy_message(chat_id, uid, mid)
+            db.kv(f"q:{m2.message_id}", uid)
+        except Exception as e:
+            log.warning("pere voice copy: %s", e)
+
+
+def pere_people():
+    """Кто проходил «Пересборку»: [(uid, статус, время последнего действия)], новые сверху."""
+    out = []
+    for key in db.kv_keys("pere_q:"):
+        v = db.kv(key) or ""
+        uid = int(key.split(":")[1])
+        if not v or config.is_admin(uid) and not db.kv(f"pere_a:{uid}:1"):
+            continue
+        with db.conn() as c:
+            r = c.execute("SELECT MAX(at) FROM events WHERE user_id=? AND ev LIKE 'pere%'", (uid,)).fetchone()
+        out.append((uid, v, r[0] or 0))
+    return sorted(out, key=lambda x: -x[2])
+
+
+async def pere_list(chat_id, context, page=0, edit_msg=None):
+    people = pere_people()
+    if not people:
+        await context.bot.send_message(chat_id, T.PERE_LIST_EMPTY)
+        return
+    per = 10
+    chunk = people[page * per:(page + 1) * per]
+    rows = []
+    for uid, v, at in chunk:
+        u = db.user(uid) or {}
+        day = datetime.fromtimestamp(at, config.TZ).strftime("%d.%m") if at else ""
+        st = T.PERE_ST_DONE if v == "done" else T.PERE_ST_STEP.format(n=v)
+        rows.append([(f"{u.get('name') or uid} · {day} · {st}", f"pv:{uid}")])
+    nav = []
+    if page > 0:
+        nav.append((T.BTN_BACK, f"pa:{page - 1}"))
+    if len(people) > (page + 1) * per:
+        nav.append((T.BTN_NEXT_PAGE, f"pa:{page + 1}"))
+    rows.append(nav)
+    if edit_msg:
+        try:
+            await edit_msg.edit_text(T.PERE_LIST_HEAD, parse_mode=HTML, reply_markup=kb(rows))
+            return
+        except Exception:
+            pass
+    await context.bot.send_message(chat_id, T.PERE_LIST_HEAD, parse_mode=HTML, reply_markup=kb(rows))
+
+
+async def krug_fix(chat_id, context):
+    """Заменить пост в женском круге на текущий T.KRUG_POST (подпись под фото)."""
+    ch = db.kv("krug_chat")
+    if not ch:
+        await context.bot.send_message(chat_id, T.KRUG_NONE)
+        return
+    mid = db.kv("krug_post_id")
     try:
-        await context.bot.send_message(owner, T.OWNER_PERE_ANSWERS.format(who=who_, answers="\n\n".join(lines))[:4000],
-                                       parse_mode=HTML)
-        for mid in media:
-            await context.bot.copy_message(owner, uid, mid)
+        if not mid:  # пост опубликован до версии 1.19: берём закреплённое сообщение группы
+            chat = await context.bot.get_chat(int(ch))
+            if not chat.pinned_message:
+                raise RuntimeError("в группе нет закреплённого поста")
+            mid = chat.pinned_message.message_id
+        await context.bot.edit_message_caption(int(ch), int(mid), caption=T.KRUG_POST, parse_mode=HTML)
+        db.kv("krug_post_id", mid)
+        await context.bot.send_message(chat_id, T.KRUG_FIX_DONE)
     except Exception as e:
-        log.warning("pere to owner: %s", e)
+        if "not modified" in str(e):
+            await context.bot.send_message(chat_id, T.KRUG_FIX_DONE)
+        else:
+            await context.bot.send_message(chat_id, T.KRUG_FIX_FAIL.format(err=esc(str(e)[:200])))
 
 
 async def pere_final(chat_id, context):
@@ -963,6 +1085,7 @@ async def krug_publish(chat_id, context, uid):
     try:
         with open(media_path(T.PERE_PHOTO), "rb") as f:
             m = await context.bot.send_photo(ch, f, caption=T.KRUG_POST, parse_mode=HTML)
+        db.kv("krug_post_id", m.message_id)
     except Exception as e:
         await context.bot.send_message(chat_id, T.POST_FAIL.format(channel=title, err=esc(str(e)[:200])))
         return
