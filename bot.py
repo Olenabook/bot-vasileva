@@ -42,7 +42,7 @@ def main_button():
 
 
 def menu_buttons():
-    b = [T.BTN_KARTA, main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_PRODUCTS_OLD, T.BTN_ASK, T.BTN_CABINET, T.BTN_CABINET_OLD, T.BTN_CONTACTS, T.BTN_ADMIN]
+    b = [T.BTN_KARTA, main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_PRODUCTS_OLD, T.BTN_ASK, T.BTN_CABINET, *T.BTN_CABINET_OLD, T.BTN_CONTACTS, T.BTN_ADMIN]
     return set(b)
 
 
@@ -579,7 +579,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await show_products(chat_id, context, uid=uid)
         elif text == T.BTN_ASK:
             await ask_start(chat_id, context, uid)
-        elif text in (T.BTN_CABINET, T.BTN_CABINET_OLD):
+        elif text == T.BTN_CABINET or text in T.BTN_CABINET_OLD:
+            if text in T.BTN_CABINET_OLD:  # у человека старое меню: присылаем новое с «Твои приобретения»
+                await context.bot.send_message(chat_id, T.MENU_UPDATED, reply_markup=kb_bottom(uid))
             await show_cabinet(chat_id, context, uid)
         elif text == T.BTN_CONTACTS:
             await show_contacts(chat_id, context, uid)
