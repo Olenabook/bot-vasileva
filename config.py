@@ -10,6 +10,10 @@ TZ = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Kyiv"))
 # Приложение (Mini App): страница из папки docs/, опубликованная через GitHub Pages. Пусто = кнопки приложения нет.
 # Номер карты Елены для оплаты. ТОЛЬКО в Railway → Variables (папка на GitHub открытая), в коде его нет.
 PAY_CARD = os.environ.get("PAY_CARD", "").replace(" ", "")
+# Кому каждый день в 03:00 приходит копия базы (администратор). Можно поменять в Railway → Variables → BACKUP_ID.
+BACKUP_ID = int(os.environ.get("BACKUP_ID", "361942262") or 0)
+# Админы, у которых команды по-украински (остальные админы видят их по-русски)
+UK_ADMINS = {361942262}
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://olenabook.github.io/bot-vasileva/")
 
 
