@@ -85,3 +85,64 @@ def kv_keys(prefix):
     """Все ключи kv, которые начинаются с prefix (например, «pere_mail:»)."""
     with conn() as c:
         return [r[0] for r in c.execute("SELECT key FROM kv WHERE key LIKE ?", (prefix + "%",)).fetchall()]
+
+
+def backup_to(path):
+    """Копия всей базы в файл path (безопасно, даже пока бот работает). Возвращает, сколько в ней людей."""
+    src = sqlite3.connect(config.DB_PATH)
+    dst = sqlite3.connect(path)
+    try:
+        src.backup(dst)
+        return dst.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    finally:
+        dst.close()
+        src.close()
+
+
+def count_users_in(path):
+    """Сколько людей в файле копии. None, если это не база бота."""
+    try:
+        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                return None
+            names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"users", "kv", "events"} <= names:
+                return None
+            return c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return None
+
+
+def restore_from(path):
+    """Заменить текущую базу содержимым файла копии."""
+    src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    dst = sqlite3.connect(config.DB_PATH)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    init()  # таблицы, которых не было в старой копии
+
+
+def full_stats():
+    now = int(time.time())
+    with conn() as c:
+        q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
+        res = {"total": q("SELECT COUNT(*) FROM users"),
+               "day": q("SELECT COUNT(*) FROM users WHERE joined>=?", now - 86400),
+               "week": q("SELECT COUNT(*) FROM users WHERE joined>=?", now - 7 * 86400),
+               "blocked": q("SELECT COUNT(*) FROM users WHERE COALESCE(blocked,0)=1")}
+        res["src"] = [tuple(r) for r in c.execute(
+            "SELECT COALESCE(NULLIF(src,''),'direct'), COUNT(*) FROM users GROUP BY 1 ORDER BY 2 DESC").fetchall()]
+        res["last"] = [dict(r) for r in c.execute(
+            "SELECT name, username, src, joined FROM users ORDER BY joined DESC LIMIT 10").fetchall()]
+    return res
+
+
+def set_unblocked(uid):
+    with conn() as c:
+        c.execute("UPDATE users SET blocked=0 WHERE user_id=?", (uid,))

@@ -7,6 +7,7 @@ import html
 import logging
 import os
 import re
+import tempfile
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -412,6 +413,8 @@ async def restore_app_button(bot_, chat_id, uid):
 
 
 async def set_app_button(bot_, chat_id, on):
+    if config.is_admin(chat_id):  # у админов на этом месте всегда «Меню» со служебными командами
+        on = False
     try:
         await bot_.set_chat_menu_button(chat_id=chat_id, menu_button=MenuButtonDefault() if on else MenuButtonCommands())
     except Exception as e:
@@ -453,6 +456,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
     uid, chat_id, data = update.effective_user.id, update.effective_chat.id, q.data or ""
+    if data.startswith("rs:") and config.is_admin(uid):
+        await restore_callback(q, context, uid, data)
+        return
     if data == "gate":
         if T.CHANNEL and not config.is_admin(uid):
             db.kv(f"gate:{uid}", "")
@@ -1100,7 +1106,13 @@ async def pere_spring_job(context):
 async def on_my_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Бота сделали администратором в группе или канале: говорим админам."""
     m = update.my_chat_member
-    if not m or m.chat.type == "private":
+    if not m:
+        return
+    if m.chat.type == "private":  # человек заблокировал бота или снова запустил его
+        if m.new_chat_member.status == "kicked":
+            db.set_blocked(m.chat.id)
+        elif m.new_chat_member.status == "member":
+            db.set_unblocked(m.chat.id)
         return
     if m.new_chat_member.status == "administrator" and m.old_chat_member.status != "administrator":
         await notify_admins(context.bot, T.BOT_ADDED.format(title=esc(m.chat.title or "")))
@@ -1219,6 +1231,177 @@ async def report_job(context):
     await notify_admins(context.bot, report_text(now))
 
 
+# ================== команды админов, статистика, копии базы ==================
+
+def lang_of(uid):
+    return "uk" if uid in config.UK_ADMINS else "ru"
+
+
+def admin_list_text(uid):
+    lang = lang_of(uid)
+    i = 1 if lang == "uk" else 3
+    lines = [f"/{c[0]} {c[i]}\n<i>{c[i + 1]}</i>" for c in T.ADMIN_COMMANDS if c[0] in ADMIN_HANDLERS]
+    return T.ADMIN_LIST_HEAD[lang] + "\n\n".join(lines) + "\n" + T.ADMIN_LIST_CLIENT[lang]
+
+
+async def set_commands(bot_):
+    """Меню команд: людям 3 команды, админам ещё все служебные (из T.ADMIN_COMMANDS) и кнопка «Меню» у поля ввода."""
+    client = [BotCommand(c, d) for c, d in T.CLIENT_COMMANDS]
+    await bot_.set_my_commands(client)
+    for a in config.ADMIN_IDS:
+        i = 1 if lang_of(a) == "uk" else 3
+        cmds = [BotCommand(c[0], c[i]) for c in T.ADMIN_COMMANDS if c[0] in ADMIN_HANDLERS]
+        try:
+            await bot_.set_my_commands(cmds + client, scope=BotCommandScopeChat(a))
+            await bot_.set_chat_menu_button(chat_id=a, menu_button=MenuButtonCommands())
+        except Exception as e:
+            log.warning("admin commands %s: %s", a, e)
+
+
+async def refresh_pinned(bot_):
+    """После обновления бота закреплённый список /admin у админов обновляется сам."""
+    for a in config.ADMIN_IDS:
+        mid = db.kv(f"admin_pin:{a}")
+        if mid:
+            try:
+                await bot_.edit_message_text(admin_list_text(a), chat_id=a, message_id=int(mid), parse_mode=HTML)
+            except Exception as e:
+                log.info("pinned list %s: %s", a, e)  # «не изменилось» или сообщение удалено
+
+
+async def cmd_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    m = await update.message.reply_text(admin_list_text(uid), parse_mode=HTML)
+    old = db.kv(f"admin_pin:{uid}")
+    if old:
+        try:
+            await context.bot.unpin_chat_message(uid, message_id=int(old))
+        except Exception:
+            pass
+    try:
+        await context.bot.pin_chat_message(uid, m.message_id, disable_notification=True)
+        db.kv(f"admin_pin:{uid}", m.message_id)
+    except Exception as e:
+        log.warning("pin: %s", e)
+
+
+def db_on_disk():
+    """База лежит на диске Railway (Volume)? Локально (не на Railway) считаем, что всё в порядке."""
+    if not os.environ.get("RAILWAY_ENVIRONMENT") and not os.environ.get("RAILWAY_PROJECT_ID"):
+        return True
+    d = os.path.dirname(os.path.abspath(config.DB_PATH))
+    while d not in ("/", ""):
+        if os.path.ismount(d):
+            return True
+        d = os.path.dirname(d)
+    return False
+
+
+def src_name(s):
+    return T.SRC_NAMES.get(s, s)
+
+
+async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    st = db.full_stats()
+    sources = "\n".join(f"• {esc(src_name(s))}: {n}" for s, n in st["src"]) or T.REPORT_NONE
+    last = []
+    for r in st["last"]:
+        nick = f" @{esc(r['username'])}" if r["username"] else ""
+        when = datetime.fromtimestamp(r["joined"] or 0, config.TZ).strftime("%d.%m %H:%M")
+        last.append(f"• {esc(r['name'])}{nick}, {esc(src_name(r['src'] or 'direct'))}, {when}")
+    text = T.STATS.format(total=st["total"], day=st["day"], week=st["week"], blocked=st["blocked"],
+                          sources=sources, last="\n".join(last) or T.REPORT_NONE, bot=context.bot.username,
+                          disk=T.STATS_DISK_OK if db_on_disk() else T.STATS_DISK_BAD)
+    await update.message.reply_text(text, parse_mode=HTML, disable_web_page_preview=True)
+
+
+async def send_backup(bot_, chat_id, caption_tpl=None):
+    now = datetime.now(config.TZ)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, f"kopiia_{now:%Y-%m-%d_%H%M}.db")
+        n = db.backup_to(path)
+        with open(path, "rb") as f:
+            await bot_.send_document(chat_id, f, caption=(caption_tpl or T.BACKUP_CAPTION).format(date=f"{now:%d.%m.%Y}", n=n))
+
+
+async def cmd_kopiia(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await send_backup(context.bot, update.effective_chat.id)
+
+
+async def backup_job(context):
+    """Копия базы каждый день в 03:00 по Киеву, только администратору (config.BACKUP_ID)."""
+    now = datetime.now(config.TZ)
+    if now.hour < 3 or not config.BACKUP_ID:
+        return
+    day = now.strftime("%Y-%m-%d")
+    if db.kv("backup_day") == day:
+        return
+    db.kv("backup_day", day)  # ДО отправки: после перезапуска второй копии не будет
+    try:
+        await send_backup(context.bot, config.BACKUP_ID)
+    except Exception as e:
+        log.warning("backup: %s", e)
+
+
+async def cmd_vidnovyty(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Файл копии с подписью /vidnovyty (или «Ответить» /vidnovyty на сообщение с файлом): сначала спрашиваем."""
+    msg = update.message
+    uid = update.effective_user.id
+    doc = msg.document or (msg.reply_to_message.document if msg.reply_to_message else None)
+    if not doc:
+        await msg.reply_text(T.RESTORE_NEED_FILE)
+        return
+    path = os.path.join(os.path.dirname(os.path.abspath(config.DB_PATH)), f"restore_{uid}.db")
+    f = await context.bot.get_file(doc.file_id)
+    await f.download_to_drive(path)
+    n = db.count_users_in(path)
+    if n is None:
+        os.remove(path)
+        await msg.reply_text(T.RESTORE_BAD)
+        return
+    now_n = db.full_stats()["total"]
+    await msg.reply_text(T.RESTORE_ASK.format(n=n, now=now_n), parse_mode=HTML,
+                         reply_markup=kb([[(T.BTN_YES, "rs:yes"), (T.BTN_NO, "rs:no")]]))
+
+
+async def restore_callback(q, context, uid, data):
+    path = os.path.join(os.path.dirname(os.path.abspath(config.DB_PATH)), f"restore_{uid}.db")
+    try:
+        await q.edit_message_reply_markup(None)
+    except Exception:
+        pass
+    if not os.path.exists(path):
+        await context.bot.send_message(uid, T.RESTORE_EXPIRED)
+        return
+    if data == "rs:no":
+        os.remove(path)
+        await context.bot.send_message(uid, T.RESTORE_NO)
+        return
+    try:
+        await send_backup(context.bot, uid, T.BACKUP_BEFORE)  # на всякий случай: текущая база до замены
+        db.restore_from(path)
+        os.remove(path)
+        n = db.full_stats()["total"]
+        await context.bot.send_message(uid, T.RESTORE_DONE.format(n=n))
+        log.info("база восстановлена админом %s", uid)
+    except Exception as e:
+        await context.bot.send_message(uid, T.RESTORE_FAIL.format(err=esc(str(e)[:200])), parse_mode=HTML)
+
+
+async def cmd_napisat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    u = update.effective_user
+    db.touch_user(u.id, u.full_name, u.username or "")
+    if not await gate_ok(context.bot, update.effective_chat.id, u.id):
+        return
+    db.log_ev(u.id, "napisat")
+    await ask_start(update.effective_chat.id, context, u.id)
+
+
+# Служебные команды: имя из T.ADMIN_COMMANDS → функция. Работают только у админов.
+ADMIN_HANDLERS = {"admin": cmd_admin, "stats": cmd_stats, "kopiia": cmd_kopiia, "vidnovyty": cmd_vidnovyty,
+                  "myid": myid}
+
+
 # ================== ошибки, запуск ==================
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -1235,23 +1418,20 @@ async def post_init(app: Application):
     db.init()
     if launch:
         launch.setup()
-    await app.bot.set_my_commands([BotCommand("start", "Начать"), BotCommand("menu", "Меню")])
-    for a in config.ADMIN_IDS:
-        try:
-            await app.bot.set_my_commands([BotCommand("start", "Начать"), BotCommand("menu", "Меню"),
-                                           BotCommand("myid", "Мой Telegram ID")], scope=BotCommandScopeChat(a))
-        except Exception as e:
-            log.warning("admin commands %s: %s", a, e)
     # Кнопка приложения слева от поля ввода (для всех людей)
     if config.WEBAPP_URL:
         try:
             await app.bot.set_chat_menu_button(menu_button=MenuButtonWebApp(T.BTN_APP, WebAppInfo(config.WEBAPP_URL)))
         except Exception as e:
             log.warning("webapp menu button: %s", e)
+    await set_commands(app.bot)  # после кнопки приложения: у админов на этом месте «Меню» с командами
+    if not db_on_disk():
+        await notify_admins(app.bot, T.DISK_WARN)
     # «Бот обновлён»: один раз на каждую новую версию из texts.VERSION
     if db.kv("version") != T.VERSION:
         db.kv("version", T.VERSION)
         await notify_admins(app.bot, T.ADMIN_UPDATED.format(version=T.VERSION, notes="\n".join(f"• {n}" for n in T.NOTES)))
+        await refresh_pinned(app.bot)
 
 
 def main():
@@ -1260,7 +1440,13 @@ def main():
     app = ApplicationBuilder().token(config.BOT_TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_cmd))
-    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CommandHandler("napisat", cmd_napisat, filters=filters.ChatType.PRIVATE))
+    admins = filters.ChatType.PRIVATE & filters.User(user_id=config.ADMIN_IDS)
+    for name, fn in ADMIN_HANDLERS.items():
+        app.add_handler(CommandHandler(name, fn, filters=admins))
+    # файл копии с подписью /vidnovyty (подпись к файлу не считается командой, поэтому отдельно)
+    app.add_handler(MessageHandler(admins & filters.Document.ALL & filters.CaptionRegex(r"^/vidnovyty"), cmd_vidnovyty))
+    app.add_handler(CommandHandler("myid", myid))  # /myid работает у всех: так новый админ узнаёт свой номер
     app.add_handler(CommandHandler("krug", krug_cmd, filters=filters.ChatType.GROUPS))
     app.add_handler(ChatMemberHandler(on_my_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(on_callback))
@@ -1268,6 +1454,7 @@ def main():
         launch.add_handlers(app)  # /grupa и задачи продаж по расписанию
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_message))
     app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 7:00 (T.REPORT_HOUR), один раз в день
+    app.job_queue.run_repeating(backup_job, interval=300, first=90)  # копия базы в 03:00 по Киеву администратору
     app.job_queue.run_repeating(pere_spring_job, interval=600, first=120)  # письма «Пересборки» 1 марта 2027
     app.add_error_handler(on_error)
     log.info("Бот запускается")
