@@ -1,5 +1,5 @@
 """Каркас AI-бота в Telegram: меню, обо мне, продукты, кабинет, вопросы владельцу, рассылки, фото, подарок,
-подписка на канал (по желанию), отчёт админам в 9:00, «Бот обновлён».
+подписка на канал (по желанию), отчёт админам в 7:00 по Киеву, «Бот обновлён».
 Запуск: python bot.py. Тексты в texts.py, настройки в config.py, база в db.py.
 Дополнение продаж (launch.py + wfp.py + texts_launch.py) подключается само, если эти файлы есть в папке."""
 import asyncio
@@ -41,7 +41,7 @@ def main_button():
 
 
 def menu_buttons():
-    b = [T.BTN_KARTA, main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_ASK, T.BTN_CABINET, T.BTN_CONTACTS, T.BTN_ADMIN]
+    b = [T.BTN_KARTA, main_button(), T.BTN_MAIN, T.BTN_PRODUCTS, T.BTN_PRODUCTS_OLD, T.BTN_ASK, T.BTN_CABINET, T.BTN_CONTACTS, T.BTN_ADMIN]
     return set(b)
 
 
@@ -546,7 +546,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await launch.show_card(context.bot, chat_id, uid)
         elif text == T.BTN_MAIN:
             await show_about(chat_id, context, uid)
-        elif text == T.BTN_PRODUCTS:
+        elif text in (T.BTN_PRODUCTS, T.BTN_PRODUCTS_OLD):
             await show_products(chat_id, context, uid=uid)
         elif text == T.BTN_ASK:
             await ask_start(chat_id, context, uid)
@@ -1142,7 +1142,7 @@ async def broadcast(context, chat_id, uid):
     await context.bot.send_message(chat_id, T.BC_DONE.format(ok=ok, fail=fail), reply_markup=kb_bottom(uid))
 
 
-# ================== отчёт админам в 9:00 ==================
+# ================== отчёт админам в 7:00 по Киеву ==================
 
 def report_text(day=None):
     """Отчёт за вчерашние сутки (по часовому поясу из config.TZ): кто заходил, новые и откуда, что делали. Плюс строки продаж, если есть launch."""
@@ -1231,7 +1231,7 @@ def main():
     if launch:
         launch.add_handlers(app)  # /grupa и задачи продаж по расписанию
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_message))
-    app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 9:00, один раз в день
+    app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 7:00 (T.REPORT_HOUR), один раз в день
     app.job_queue.run_repeating(pere_spring_job, interval=600, first=120)  # письма «Пересборки» 1 марта 2027
     app.add_error_handler(on_error)
     log.info("Бот запускается")
