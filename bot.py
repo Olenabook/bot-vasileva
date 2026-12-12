@@ -187,6 +187,8 @@ async def after_start(context, chat_id, uid, src, is_new):
         pass  # продажи: карточка запуска, воронка-магнит или тест по метке
     elif src in T.PRODUCTS:
         await show_product(chat_id, context, src, uid=uid)
+    elif src.startswith("w_") and src[2:] in T.PRODUCTS:  # из приложения: «Написать Елене» по услуге
+        await ask_start(chat_id, context, uid, src[2:])
     elif src == "ask":
         await ask_start(chat_id, context, uid)
     elif src == "about":
@@ -234,7 +236,7 @@ async def show_products(chat_id, context, edit_msg=None, uid=0):
     if launch:
         rows = launch.product_rows() + rows
     rows.append([(T.BTN_HOME, "home")])
-    if edit_msg and edit_msg.text:
+    if edit_msg and getattr(edit_msg, "text", None):
         try:
             await edit_msg.edit_text(T.PRODUCTS_TITLE, parse_mode=HTML, reply_markup=kb(rows))
             return
@@ -252,7 +254,7 @@ async def show_product(chat_id, context, key, edit_msg=None, uid=0):
         rows.insert(0, [(T.BTN_WANT_ADMIN, f"want:{key}")])
     markup = kb(rows)
     media = T.PRODUCT_PHOTOS.get(key)
-    if edit_msg and edit_msg.text and not media_path(media):
+    if edit_msg and getattr(edit_msg, "text", None) and not media_path(media):
         try:
             await edit_msg.edit_text(text, parse_mode=HTML, reply_markup=markup, disable_web_page_preview=True)
             return
@@ -287,7 +289,7 @@ async def ask_start(chat_id, context, uid, topic=""):
     state(uid, f"ask:{topic}")
     # На Android синяя кнопка приложения сжимает поле для сообщения почти до нуля: убираем её, пока человек пишет.
     await set_app_button(context.bot, chat_id, False)
-    if topic == "karta" and is_uk(uid):
+    if topic in ("karta", "karta2") and is_uk(uid):
         text, cancel = T.KARTA_UK["Q"], T.KARTA_UK["BTN_CANCEL"]
     else:
         text, cancel = T.ASK, T.BTN_CANCEL
@@ -372,7 +374,7 @@ async def karta_choose(chat_id, context, uid):
 
 
 async def karta_start(chat_id, context, uid, other=False):
-    state(uid, "karta")
+    state(uid, "karta2" if other else "karta")
     if other:
         text = kt(uid, "ASK_OTHER", T.KARTA_ASK_OTHER)
     else:
@@ -386,7 +388,7 @@ async def karta_start(chat_id, context, uid, other=False):
 async def restore_app_button(bot_, chat_id, uid):
     """Вернуть кнопку приложения, если человек ушёл из ввода даты или вопроса."""
     st = state(uid)
-    if st == "karta" or st.startswith("ask") or st.startswith("pere:"):
+    if st in ("karta", "karta2") or st.startswith("ask") or st.startswith("pere:"):
         await set_app_button(bot_, chat_id, True)
 
 
@@ -397,7 +399,7 @@ async def set_app_button(bot_, chat_id, on):
         log.warning("menu button: %s", e)
 
 
-async def karta_result(chat_id, context, uid, d):
+async def karta_result(chat_id, context, uid, d, other=False):
     """d: дата рождения. Расчёт только по году (система Елены), дату показываем человеку."""
     a, n = karta_numbers(d.year)
     uk = is_uk(uid)
@@ -408,7 +410,7 @@ async def karta_result(chat_id, context, uid, d):
     db.log_ev(uid, "karta", ru_name)
     if uk:
         db.log_ev(uid, "karta_uk", ru_name)
-    db.kv(f"karta:{uid}", f"дата рождения {d:%d.%m.%Y}, аркан года {ru_name}" + (", по-украински" if uk else ""))
+    db.kv(f"karta{'2' if other else ''}:{uid}", f"дата рождения {d:%d.%m.%Y}, аркан года {ru_name}" + (", по-украински" if uk else ""))
     y = T.KARTA_YEAR
     head = kt(uid, "HEAD", T.KARTA_HEAD).format(year=y, name=names[n], roman=roman, birth=names[a],
                                                 fon=T.KARTA_FON_UK if uk else T.KARTA_FON, date=f"{d:%d.%m.%Y}")
@@ -418,7 +420,7 @@ async def karta_result(chat_id, context, uid, d):
     # возвращаем кнопку приложения и нижнее меню, потом прогноз с кнопками
     await set_app_button(context.bot, chat_id, True)
     await context.bot.send_message(chat_id, kt(uid, "MENU_BACK", T.KARTA_MENU_BACK), reply_markup=kb_bottom(uid))
-    markup = kb([[(kt(uid, "BTN_MORE", T.BTN_KARTA_MORE).format(year=y), "write:karta")],
+    markup = kb([[(kt(uid, "BTN_MORE", T.BTN_KARTA_MORE).format(year=y), "write:karta2" if other else "write:karta")],
                  [(kt(uid, "BTN_OTHER", T.BTN_KARTA_OTHER), "karta2")], [(kt(uid, "BTN_HOME", T.BTN_HOME), "home")]])
     await send(context.bot, chat_id, text, markup, media)
 
@@ -431,7 +433,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.answer()
     except Exception:
         pass
-    uid, chat_id, data = update.effective_user.id, q.message.chat_id, q.data or ""
+    uid, chat_id, data = update.effective_user.id, update.effective_chat.id, q.data or ""
     if data == "gate":
         if T.CHANNEL and not config.is_admin(uid):
             db.kv(f"gate:{uid}", "")
@@ -547,6 +549,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         elif text == T.BTN_MAIN:
             await show_about(chat_id, context, uid)
         elif text in (T.BTN_PRODUCTS, T.BTN_PRODUCTS_OLD):
+            if text == T.BTN_PRODUCTS_OLD:  # у человека старое меню: присылаем новое с «Моя мастерская»
+                await context.bot.send_message(chat_id, T.MENU_UPDATED, reply_markup=kb_bottom(uid))
             await show_products(chat_id, context, uid=uid)
         elif text == T.BTN_ASK:
             await ask_start(chat_id, context, uid)
@@ -556,6 +560,8 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await show_contacts(chat_id, context, uid)
         elif text == T.BTN_ADMIN and config.is_admin(uid):
             await show_admin(chat_id, context)
+        elif text == T.BTN_ADMIN:  # у человека осталось старое меню с «Управлением»
+            await msg.reply_text(T.MENU_HINT, reply_markup=kb_bottom(uid))
         return
 
     # 2) Админ отвечает на вопрос: «Ответить» на сообщение с вопросом
@@ -602,10 +608,10 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # 4а) Человек пишет дату рождения для прогноза на год
-    if st == "karta":
+    if st in ("karta", "karta2"):
         d = parse_date(text)
         if d:
-            await karta_result(chat_id, context, uid, d)
+            await karta_result(chat_id, context, uid, d, other=st == "karta2")
         else:
             await msg.reply_text(kt(uid, "BAD", T.KARTA_BAD), parse_mode=HTML)
         return
@@ -631,8 +637,10 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             title = launch.topic_title(topic) if launch else ""
             if topic == "karta":
                 title = T.KARTA_TOPIC.format(year=T.KARTA_YEAR) + f" ({db.kv(f'karta:{uid}') or ''})"
-            if topic == "pere":
-                title = "Пересборка"
+            elif topic == "karta2":
+                title = T.KARTA_TOPIC_OTHER.format(year=T.KARTA_YEAR) + f" ({db.kv(f'karta2:{uid}') or ''})"
+            elif topic in T.TOPIC_TITLES:
+                title = T.TOPIC_TITLES[topic]
             title = title or T.PRODUCTS.get(topic, (topic,))[0]
             head = f"Тема: <b>{esc(title)}</b>\n" + head
         for a in config.ADMIN_IDS:
@@ -644,7 +652,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     db.kv(f"q:{m2.message_id}", uid)
             except Exception as e:
                 log.warning("question to admin: %s", e)
-        sent = T.KARTA_UK["Q_SENT"] if topic == "karta" and is_uk(uid) else T.ASK_SENT
+        sent = T.KARTA_UK["Q_SENT"] if topic in ("karta", "karta2") and is_uk(uid) else T.ASK_SENT
         await msg.reply_text(sent, reply_markup=kb_bottom(uid))
         return
 
@@ -722,7 +730,8 @@ async def pay_decide(q, context, admin_id, pid, ok):
                 [[(T.BTN_PAY_AGAIN, f"want:{key}")], [(T.BTN_WRITE_ME, f"write:{key}")]]))
     except Exception as e:
         log.warning("pay answer %s: %s", uid, e)
-    note = (T.ADMIN_PAY_DONE if ok else T.ADMIN_PAY_REJECTED).format(admin=admin_name, name=esc(name))
+    done = T.ADMIN_PAY_DONE if key in T.PAY_DELIVER else T.ADMIN_PAY_DONE_CONTACT
+    note = (done if ok else T.ADMIN_PAY_REJECTED).format(admin=admin_name, name=esc(name))
     for item in (db.kv(f"paymsg:{pid}") or "").split(","):
         if ":" not in item:
             continue
