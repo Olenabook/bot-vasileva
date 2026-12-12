@@ -82,6 +82,25 @@ def state(uid, value=None):
     return db.kv(f"st:{uid}", value)
 
 
+def q_mark(chat_id, message_id, uid, pere=False):
+    """Запомнить, кому отвечать, если админ нажмёт «Ответить» на этом сообщении.
+    Номера сообщений у каждого админа свои, поэтому ключ = чат админа + номер сообщения."""
+    db.kv(f"q:{chat_id}:{message_id}", f"{uid}|pere" if pere else uid)
+
+
+def q_target(chat_id, reply):
+    """Кому отвечать: (uid, это ответы «Пересборки»?). Сообщения до версии 1.26 записаны без чата:
+    берём их, только если номер человека виден в тексте самого сообщения (иначе можно ошибиться человеком)."""
+    v = db.kv(f"q:{chat_id}:{reply.message_id}")
+    if v:
+        uid, _, tag = v.partition("|")
+        return int(uid), tag == "pere"
+    old = db.kv(f"q:{reply.message_id}")
+    if old and f"ID {old}" in ((reply.text or "") + (reply.caption or "")):
+        return int(old), False
+    return (-1, False) if old else (None, False)
+
+
 # ================== отправка с фото / видео ==================
 
 def media_path(rel):
@@ -566,13 +585,18 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # 2) Админ отвечает на вопрос: «Ответить» на сообщение с вопросом
     if config.is_admin(uid) and msg.reply_to_message:
-        target = db.kv(f"q:{msg.reply_to_message.message_id}")
+        target, is_pere = q_target(chat_id, msg.reply_to_message)
+        if target == -1:  # старое сообщение, по которому нельзя точно понять, кому ответ
+            await msg.reply_text(T.ADMIN_ANSWER_OLD)
+            return
         if target:
             try:
                 await context.bot.send_message(int(target), T.ANSWER_FROM_OWNER.format(owner=T.OWNER_ROD, text=esc(text or msg.caption)),
                                                parse_mode=HTML)
                 if not text:  # голосовое, фото, видео: пересылаем как есть
                     await context.bot.copy_message(int(target), chat_id, msg.message_id)
+                if is_pere:  # обратная связь по «Пересборке» дана: значок 🙏 в списке убирается
+                    db.kv(f"pere_fbreq:{target}", "")
                 await msg.reply_text(T.ADMIN_ANSWER_OK)
             except Exception:
                 await msg.reply_text(T.ADMIN_ANSWER_FAIL)
@@ -646,10 +670,10 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for a in config.ADMIN_IDS:
             try:
                 m = await context.bot.send_message(a, head, parse_mode=HTML)
-                db.kv(f"q:{m.message_id}", uid)
+                q_mark(a, m.message_id, uid)
                 if not text:
                     m2 = await context.bot.copy_message(a, chat_id, msg.message_id)
-                    db.kv(f"q:{m2.message_id}", uid)
+                    q_mark(a, m2.message_id, uid)
             except Exception as e:
                 log.warning("question to admin: %s", e)
         sent = T.KARTA_UK["Q_SENT"] if topic in ("karta", "karta2") and is_uk(uid) else T.ASK_SENT
@@ -907,11 +931,11 @@ async def pere_send_answers(context, chat_id, uid):
             (f"🕯 <b>«Пересборка»: ответы от {pere_who(uid)}</b>\n\n" if i == 0 else "") + part)
         m = await context.bot.send_message(chat_id, text_, parse_mode=HTML,
                                            reply_markup=kb([[(T.BTN_PERE_FEEDBACK, f"pf:{uid}")]]) if last else None)
-        db.kv(f"q:{m.message_id}", uid)
+        q_mark(chat_id, m.message_id, uid, pere=True)
     for mid in media:
         try:
             m2 = await context.bot.copy_message(chat_id, uid, mid)
-            db.kv(f"q:{m2.message_id}", uid)
+            q_mark(chat_id, m2.message_id, uid, pere=True)
         except Exception as e:
             log.warning("pere voice copy: %s", e)
 
@@ -997,6 +1021,9 @@ async def pere_callback(q, context, uid, chat_id, data):
         else:
             await context.bot.send_message(chat_id, T.PERE_NOT_YET)
     elif data == "pr:go":
+        if db.kv(f"pere_q:{uid}"):  # старая кнопка: уже прошла или в процессе, не сбрасываем
+            await pere_intro(chat_id, context, uid)
+            return
         db.log_ev(uid, "pere_start")
         await pere_ask(chat_id, context, uid, 1)
     elif data == "pr:new":
