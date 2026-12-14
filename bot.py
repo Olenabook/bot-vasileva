@@ -321,7 +321,7 @@ async def show_admin(chat_id, context, edit_msg=None):
     sources = "\n".join(f"• {esc(s)}: {n}" for s, n in src) or "• пока никого"
     text = T.ADMIN_MENU.format(total=total, week=week, sources=sources)
     rows = [[(T.BTN_BROADCAST, "bc"), (T.BTN_REPORT, "report")], [(T.BTN_PERE_LIST, "pa:0")],
-            [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp"), (T.BTN_KRUG_FIX, "kfix")], [(T.BTN_STATS, "adm")]]
+            [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp"), (T.BTN_KRUG_FIX, "kfix")], [(T.BTN_KRUG_MOVE, "km")], [(T.BTN_STATS, "adm")]]
     if launch:
         rows = launch.admin_rows() + rows
     markup = kb(rows)
@@ -514,6 +514,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await krug_preview(chat_id, context, uid)
     elif config.is_admin(uid) and data == "kp_go":
         await krug_publish(chat_id, context, uid)
+    elif config.is_admin(uid) and data == "km":
+        await krug_move_preview(chat_id, context, uid)
+    elif config.is_admin(uid) and data == "km_go":
+        await krug_move_publish(chat_id, context, uid)
     elif config.is_admin(uid) and data == "wp":
         await post_preview(chat_id, context, uid)
     elif config.is_admin(uid) and data == "wp_go":
@@ -1163,6 +1167,37 @@ async def krug_publish(chat_id, context, uid):
         log.warning("krug pin: %s", e)
         note = T.POST_NOT_PINNED
     await notify_admins(context.bot, note.format(channel=f"«{title}»"))
+
+
+async def krug_move_preview(chat_id, context, uid):
+    """Пост о переезде энергонастроек в канал: сначала превью админу."""
+    if not db.kv("krug_chat"):
+        await context.bot.send_message(chat_id, T.KRUG_NONE)
+        return
+    state(uid, "km_ready")
+    await context.bot.send_message(chat_id, T.KRUG_MOVE_POST)
+    await context.bot.send_message(chat_id, T.KRUG_MOVE_PREVIEW.format(title=esc(db.kv("krug_title") or "")), parse_mode=HTML,
+                                   reply_markup=kb([[(T.BTN_POST_GO, "km_go")], [(T.BTN_NOT_NOW, "wp_no")]]))
+
+
+async def krug_move_publish(chat_id, context, uid):
+    if state(uid) != "km_ready":
+        return  # повторное нажатие ничего не публикует
+    state(uid, "")
+    ch, title = int(db.kv("krug_chat")), esc(db.kv("krug_title") or "")
+    try:
+        m = await context.bot.send_message(ch, T.KRUG_MOVE_POST)
+        db.kv("krug_move_id", m.message_id)
+    except Exception as e:
+        await context.bot.send_message(chat_id, T.POST_FAIL.format(channel=title, err=esc(str(e)[:200])))
+        return
+    try:
+        await context.bot.pin_chat_message(ch, m.message_id, disable_notification=False)  # закрепить и уведомить всех
+        note = T.KRUG_MOVE_DONE
+    except Exception as e:
+        log.warning("krug move pin: %s", e)
+        note = T.KRUG_MOVE_NOT_PINNED
+    await notify_admins(context.bot, note.format(title=title))
 
 
 # ================== рассылка ==================
