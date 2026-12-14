@@ -247,13 +247,13 @@ footer .serif{color:var(--gold2);font-size:19px}
   </section>
 
   <!-- услуги -->
-  <section>
+  <section id="uslugi">
     <div class="sec-title serif"><svg viewBox="0 0 230 250"><use href="#fairy"/></svg>Моя мастерская</div>
     <div class="lead">
       <p>Добро пожаловать в моё пространство 🌿<br>Здесь нет общих рецептов для всех — к каждой истории я подхожу бережно и подбираю именно ту работу, которая откликнется и поможет вам.<br>Выберите ниже, что сейчас важнее всего: распутать сложный узел, увидеть скрытые причины происходящего, расчистить дорогу к задуманному или пройти этот путь вместе за руку.</p>
     </div>
 
-    <div class="svc">
+    <div id="diag" class="svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/diag.jpg" alt=""><div><h3>Просмотр ситуации</h3><small>Быстрый ответ на короткий вопрос</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <h4>Когда он нужен</h4>
@@ -268,7 +268,7 @@ footer .serif{color:var(--gold2);font-size:19px}
       </div></div>
     </div>
 
-    <div class="svc">
+    <div id="taro" class="svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/taro.jpg" alt=""><div><h3>Расклады Таро</h3><small>Глубокое исследование вашей ситуации</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <p>В отличие от быстрого просмотра ситуации, расклад показывает всю картину: корни ситуации, скрытые влияния, мысли и чувства других людей, возможные пути и то, к чему ведёт каждый из них.</p>
@@ -283,7 +283,7 @@ footer .serif{color:var(--gold2);font-size:19px}
       </div></div>
     </div>
 
-    <div class="svc">
+    <div id="astro" class="svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/astro.jpg" alt=""><div><h3>Разбор по звёздам</h3><small>Карта вашей личности и судьбы</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <p>Натальная карта: это карта неба в момент вашего рождения. По ней видно ваши таланты, ресурсы и то, почему жизнь складывается именно так.</p>
@@ -300,7 +300,7 @@ footer .serif{color:var(--gold2);font-size:19px}
       </div></div>
     </div>
 
-    <div class="svc">
+    <div id="ritual" class="svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/ritual.jpg" alt=""><div><h3>Авторские ритуалы</h3><small>Когда ситуацию пора откорректировать</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <p>Не всегда в жизни всё складывается так, как нам хочется. И тогда есть два пути: просто пережить то, что происходит, или откорректировать ситуацию.</p>
@@ -315,7 +315,7 @@ footer .serif{color:var(--gold2);font-size:19px}
       </div></div>
     </div>
 
-    <div class="svc star-svc">
+    <div id="hozyayka" class="svc star-svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/hozyayka.jpg" alt=""><div><span class="badge">практикум</span><h3>Возвращение к себе или Я - хозяйка своей Жизни</h3><small>Медитативный трансформационный практикум: 10 практик</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <p class="quote">Вы стоите на кухне в десять вечера, дом уже спит, а вы всё ещё «включены»…</p>
@@ -361,7 +361,7 @@ footer .serif{color:var(--gold2);font-size:19px}
       </div></div>
     </div>
 
-    <div class="svc">
+    <div id="soprov" class="svc">
       <div class="svc-head" onclick="tog(this)"><img src="img/soprov.jpg" alt=""><div><h3>Личное сопровождение</h3><small>Работа рядом с вами от начала до результата</small></div><span class="arr">⌄</span></div>
       <div class="svc-body"><div class="in">
         <h4>С чем ко мне приходят</h4>
@@ -447,6 +447,12 @@ let opened=false;
 function openApp(){if(opened)return;opened=true;wandBurst();
   setTimeout(()=>{document.getElementById('intro').classList.add('hide');document.getElementById('app').classList.add('show')},600)}
 setTimeout(openApp,5600);
+// открыть сразу нужное место: ?s=uslugi (вся мастерская) или ?s=taro (одна услуга, раскрытая) — так открывают кнопки из бота
+const goTo=new URLSearchParams(location.search).get('s');
+if(goTo&&/^[a-z]+$/.test(goTo)){opened=true;document.getElementById('intro').classList.add('hide');document.getElementById('app').classList.add('show');
+  setTimeout(()=>{const el=document.getElementById(goTo);if(!el)return;
+    if(el.classList.contains('svc')&&!el.classList.contains('open'))tog(el.querySelector('.svc-head'));
+    el.scrollIntoView({behavior:'smooth',block:'start'})},400)}
 function tog(h){const c=h.parentElement,b=c.querySelector('.svc-body');const open=c.classList.toggle('open');b.style.maxHeight=open?b.scrollHeight+400+'px':0}
 
 // ---------- живые феи: копируем рисунок в каждое место, чтобы крылышки махали ----------
