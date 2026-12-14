@@ -56,8 +56,16 @@ def kb_bottom(uid):
 
 def kb(rows):
     """rows: [[("Текст", "callback или https://ссылка"), ...], ...]"""
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t, url=d) if d.startswith("http") else
-                                  InlineKeyboardButton(t, callback_data=d) for t, d in r] for r in rows if r])
+    return InlineKeyboardMarkup([[btn(t, d) for t, d in r] for r in rows if r])
+
+
+def btn(t, d):
+    """Кнопка: ссылка, приложение «app:место» (открывает сайт на нужной услуге) или обычная кнопка."""
+    if d.startswith("http"):
+        return InlineKeyboardButton(t, url=d)
+    if d.startswith("app:"):
+        return InlineKeyboardButton(t, web_app=WebAppInfo(f"{config.WEBAPP_URL}?s={d[4:]}"))
+    return InlineKeyboardButton(t, callback_data=d)
 
 
 def kb_nav(back=None):
@@ -253,6 +261,8 @@ async def show_about(chat_id, context, uid=0):
 async def show_products(chat_id, context, edit_msg=None, uid=0):
     db.log_ev(uid, "products")
     rows = [[(name, f"prod:{key}")] for key, (name, _) in T.PRODUCTS.items()]
+    if config.WEBAPP_URL:  # первой кнопкой красивая мастерская (сайт)
+        rows.insert(0, [(T.BTN_OPEN_MASTERSKAYA, "app:uslugi")])
     if launch:
         rows = launch.product_rows() + rows
     rows.append([(T.BTN_HOME, "home")])
@@ -268,6 +278,8 @@ async def show_products(chat_id, context, edit_msg=None, uid=0):
 async def show_product(chat_id, context, key, edit_msg=None, uid=0):
     name, text = T.PRODUCTS[key]
     rows = [[(T.BTN_WRITE_ME, f"write:{key}")], [(T.BTN_BACK, "products"), (T.BTN_HOME, "home")]]
+    if config.WEBAPP_URL:  # эта же услуга красиво, на сайте
+        rows.insert(0, [(T.BTN_SEE_PRETTY, f"app:{key}")])
     if T.PRICES.get(key):
         rows.insert(0, [(T.BTN_WANT, f"want:{key}")])
     elif config.is_admin(uid):  # цены ещё нет: админы видят кнопку, чтобы проверить оплату
