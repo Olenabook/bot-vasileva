@@ -20,6 +20,7 @@ from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler,
 
 import config
 import db
+import secretary
 import texts as T
 
 # Дополнение продаж: если в папке есть launch.py, бот умеет запуски и оплату. Ошибки в нём не прячем.
@@ -336,6 +337,8 @@ async def show_admin(chat_id, context, edit_msg=None):
             [(T.BTN_POST, "wp")], [(T.BTN_KRUG_POST, "kp"), (T.BTN_KRUG_FIX, "kfix")], [(T.BTN_KRUG_MOVE, "km")], [(T.BTN_STATS, "adm")]]
     if launch:
         rows = launch.admin_rows() + rows
+    if secretary.allowed(chat_id):  # секретарь только у Елены
+        rows = [[(T.BTN_SEC, "sc:m")]] + rows
     markup = kb(rows)
     if edit_msg:
         try:
@@ -488,6 +491,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if launch and data.startswith("lc:"):
         await launch.on_callback(update, context, data)
+    elif data.startswith("sc:") and secretary.allowed(uid):
+        await secretary.on_callback(q, context, uid, chat_id, data)
     elif data == "home":
         await restore_app_button(context.bot, chat_id, uid)
         state(uid, "")
@@ -627,6 +632,11 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
     st = state(uid)
+
+    # 3б) Секретарь Елены: ждёт текст записи или дату
+    if st.startswith("sec:") and secretary.allowed(uid):
+        await secretary.on_text(context, msg, uid, st)
+        return
 
     # 3а) Админ даёт обратную связь по «Пересборке»: уходит человеку как «Ответ от Елены»
     if config.is_admin(uid) and st.startswith("pfb:"):
@@ -1286,10 +1296,15 @@ def lang_of(uid):
     return "uk" if uid in config.UK_ADMINS else "ru"
 
 
+def cmd_visible(name, uid):
+    """Команда есть в меню этого админа? /sekretar только у Елены."""
+    return name in ADMIN_HANDLERS and (name != "sekretar" or secretary.allowed(uid))
+
+
 def admin_list_text(uid):
     lang = lang_of(uid)
     i = 1 if lang == "uk" else 3
-    lines = [f"/{c[0]} {c[i]}\n<i>{c[i + 1]}</i>" for c in T.ADMIN_COMMANDS if c[0] in ADMIN_HANDLERS]
+    lines = [f"/{c[0]} {c[i]}\n<i>{c[i + 1]}</i>" for c in T.ADMIN_COMMANDS if cmd_visible(c[0], uid)]
     return T.ADMIN_LIST_HEAD[lang] + "\n\n".join(lines) + "\n" + T.ADMIN_LIST_CLIENT[lang]
 
 
@@ -1299,7 +1314,7 @@ async def set_commands(bot_):
     await bot_.set_my_commands(client)
     for a in config.ADMIN_IDS:
         i = 1 if lang_of(a) == "uk" else 3
-        cmds = [BotCommand(c[0], c[i]) for c in T.ADMIN_COMMANDS if c[0] in ADMIN_HANDLERS]
+        cmds = [BotCommand(c[0], c[i]) for c in T.ADMIN_COMMANDS if cmd_visible(c[0], a)]
         try:
             await bot_.set_my_commands(cmds + client, scope=BotCommandScopeChat(a))
             await bot_.set_chat_menu_button(chat_id=a, menu_button=MenuButtonCommands())
@@ -1446,9 +1461,16 @@ async def cmd_napisat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await ask_start(update.effective_chat.id, context, u.id)
 
 
+async def cmd_sekretar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if not secretary.allowed(uid):
+        return
+    await secretary.show_main(context.bot, update.effective_chat.id, uid)
+
+
 # Служебные команды: имя из T.ADMIN_COMMANDS → функция. Работают только у админов.
 ADMIN_HANDLERS = {"admin": cmd_admin, "stats": cmd_stats, "kopiia": cmd_kopiia, "vidnovyty": cmd_vidnovyty,
-                  "myid": myid}
+                  "sekretar": cmd_sekretar, "myid": myid}
 
 
 # ================== ошибки, запуск ==================
@@ -1505,6 +1527,7 @@ def main():
     app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 7:00 (T.REPORT_HOUR), один раз в день
     app.job_queue.run_repeating(backup_job, interval=300, first=90)  # копия базы в 03:00 по Киеву администратору
     app.job_queue.run_repeating(pere_spring_job, interval=600, first=120)  # письма «Пересборки» 1 марта 2027
+    app.job_queue.run_repeating(secretary.sec_job, interval=60, first=45)  # секретарь: утро, напоминания, вечер
     app.add_error_handler(on_error)
     log.info("Бот запускается")
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)

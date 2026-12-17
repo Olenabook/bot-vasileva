@@ -14,6 +14,8 @@ PAY_CARD = os.environ.get("PAY_CARD", "").replace(" ", "")
 BACKUP_ID = int(os.environ.get("BACKUP_ID", "361942262") or 0)
 # Админы, у которых команды по-украински (остальные админы видят их по-русски)
 UK_ADMINS = {361942262}
+# Кто видит «🗓 Секретарь» (только Елена). Можно поменять в Railway → Variables → SECRETARY_ID (номера через запятую).
+SECRETARY_IDS = {int(x) for x in os.environ.get("SECRETARY_ID", "5747966042").replace(" ", "").split(",") if x.isdigit()}
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://olenabook.github.io/bot-vasileva/")
 
 
