@@ -80,7 +80,7 @@ h1{font-size:34px;color:var(--gold2);font-weight:600;letter-spacing:.3px;text-sh
 .day .mon{display:block;font-size:12px;color:#6b5a3a;margin:1px 0 8px}
 .day.has .wd{background:linear-gradient(135deg,#fff0c4,var(--gold) 50%,var(--gold3));color:#2a1d0a}
 .day.has{box-shadow:0 0 18px rgba(227,189,106,.35),0 6px 16px rgba(0,0,0,.35)}
-.day.none{opacity:.38;cursor:default;filter:saturate(.4)}
+.day.none{opacity:.62;cursor:default;filter:saturate(.6)}
 .day.none .mon:after{content:"\Aнет окон";white-space:pre;font-size:10px}
 .day.on{transform:translateY(-4px) scale(1.06);box-shadow:0 0 0 2px var(--gold2),0 0 30px rgba(248,226,166,.6)}
 
@@ -347,14 +347,10 @@ function drawDays(){
   const by={};DATA.slots.forEach(s=>(by[s.day]=by[s.day]||[]).push(s));
   const keys=Object.keys(by).sort();
   const box=document.getElementById('days'),empty=document.getElementById('empty');
-  if(!keys.length){
-    box.style.display='none';document.getElementById('tz').style.display='none';document.getElementById('times').innerHTML='';
-    empty.style.display='block';
-    empty.innerHTML='Свободных окон сейчас нет: Елена скоро откроет новые.<br>А пока напишите ей, и она подберёт для вас время.<br><a class="btn" href="https://t.me/magessa777_bot?start=ask">✉️ Написать Елене</a>';
-    return}
-  const start=pd(DATA.today),last=pd(keys[keys.length-1]);
+  // листки дней видны всегда (минимум неделя), даже если окон пока нет
+  const start=pd(DATA.today),last=keys.length?pd(keys[keys.length-1]):start;
   const end=new Date(Math.max(last,new Date(start.getFullYear(),start.getMonth(),start.getDate()+6)));
-  if(!day||!by[day])day=keys[0];
+  if(!day||!by[day])day=keys[0]||'';
   let html='';
   for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
     const k=iso(d),has=!!by[k];
@@ -364,7 +360,9 @@ function drawDays(){
   const tz=document.getElementById('tz');
   tz.innerHTML=sameTz()?'🕯 Время указано <b>по Киеву</b>.'
     :'🕯 Время указано <b>по Киеву</b>.<br>У вас другой часовой пояс: <b>ваше время</b> подписано под каждым окном.';
-  drawTimes(by[day]);
+  drawTimes(by[day]||[]);
+  empty.style.display=keys.length?'none':'block';
+  if(!keys.length)empty.innerHTML='Свободных окон пока нет 🌙 Елена скоро откроет новые.<br>А пока напишите ей, и она подберёт для вас время.<br><a class="btn" href="https://t.me/magessa777_bot?start=ask">✉️ Написать Елене</a>';
 }
 function setDay(k,el){day=k;haptic();drawDays();const r=el.getBoundingClientRect();sprinkle(r.left+r.width/2,r.top+20,16)}
 
