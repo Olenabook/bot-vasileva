@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Запись на консультацию · Елена Васильева</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Календарь записи. Открывает его бот (адрес Railway /zapis), окна берёт из бота: /api/slots, запись: /api/book.
+     Стиль тот же, что в приложении «Чем я могу помочь» (docs/index.html): фея, золотая пыльца, тёмное небо. -->
+<style>
+:root{
+  --bg0:#03061a; --bg1:#070c2b; --bg2:#0d1745; --bg3:#18245f;
+  --gold:#e3bd6a; --gold2:#f8e2a6; --gold3:#b8893a;
+  --text:#f2ead6; --muted:#bfb79c; --card:rgba(255,255,255,.035); --line:rgba(227,189,106,.32);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg0)}
+body{font-family:Manrope,system-ui,sans-serif;color:var(--text);min-height:100vh;overflow-x:hidden;
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 10%,rgba(98,70,170,.28),transparent 70%),
+    radial-gradient(ellipse 70% 45% at 10% 55%,rgba(40,70,170,.22),transparent 70%),
+    radial-gradient(ellipse at 50% -10%,#1f2c72 0%,var(--bg2) 30%,var(--bg1) 60%,var(--bg0) 100%) fixed}
+.serif{font-family:"Cormorant Garamond",Georgia,serif}
+#dust{position:fixed;inset:0;pointer-events:none;z-index:0}
+
+/* фея */
+.hover{animation:hover 2.6s ease-in-out infinite}
+@keyframes hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.wing{transform-box:fill-box;animation:flap .32s ease-in-out infinite alternate}
+.wing.l{transform-origin:100% 60%}.wing.r{transform-origin:0% 60%}
+@keyframes flap{from{transform:scaleX(1)}to{transform:scaleX(.7)}}
+.wand{transform-box:view-box;transform-origin:126px 118px;animation:wave 1.1s ease-in-out .8s 2 both}
+@keyframes wave{0%{transform:rotate(0)}40%{transform:rotate(-40deg)}70%{transform:rotate(12deg)}100%{transform:rotate(0)}}
+.blink{transform-box:fill-box;transform-origin:center;animation:blink 4s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+
+main{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:22px 16px 70px;animation:rise 1s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+header{text-align:center;position:relative}
+header svg{width:96px;height:104px;display:block;margin:0 auto -4px}
+h1{font-size:34px;color:var(--gold2);font-weight:600;letter-spacing:.3px;text-shadow:0 0 18px rgba(248,226,166,.4)}
+.divider{color:var(--gold);margin:4px 0 2px;letter-spacing:10px;font-size:12px}
+.sub{color:var(--muted);font-size:14px}
+
+.step{margin-top:26px}
+.step-title{font-family:"Cormorant Garamond",serif;font-style:italic;font-weight:600;font-size:27px;color:var(--gold2);text-align:center;
+  text-shadow:0 0 14px rgba(248,226,166,.35)}
+.step-title small{display:block;font-family:Manrope,sans-serif;font-style:normal;font-size:12.5px;color:var(--muted);font-weight:500;margin-top:2px;text-shadow:none}
+
+/* кто я */
+.me{text-align:center;margin-top:10px}
+.ring{width:150px;height:150px;margin:6px auto 0;border-radius:50%;padding:5px;
+  background:conic-gradient(from 0deg,var(--gold3),var(--gold2),var(--gold),var(--gold3),var(--gold2),var(--gold3));
+  box-shadow:0 0 45px rgba(227,189,106,.4),0 0 90px rgba(98,70,170,.35)}
+.ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid var(--bg1)}
+.me h2{font-size:30px;color:var(--gold2);margin-top:12px;font-weight:600}
+.role{color:var(--muted);font-size:13.5px;letter-spacing:.3px;margin-top:2px}
+.tagline{font-size:21px;font-style:italic;line-height:1.3;margin:12px 6px 0;color:var(--text)}
+.me-card{margin-top:16px;padding:16px;border-radius:20px;border:1px solid var(--line);text-align:left;font-size:14.5px;line-height:1.6;
+  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015))}
+.me-card p+p{margin-top:10px}
+.me-card h4{color:var(--gold);font-size:12.5px;text-transform:uppercase;letter-spacing:1.2px;margin:16px 0 6px}
+.me-card ul{list-style:none}
+.me-card li{padding-left:22px;position:relative;margin:6px 0}
+.me-card li:before{content:"✦";position:absolute;left:2px;color:var(--gold);font-size:12px;top:2px}
+.me-card li b{color:var(--gold2);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid rgba(227,189,106,.5);color:var(--gold2);background:rgba(227,189,106,.08)}
+
+/* дни: листки календаря */
+.days{display:flex;gap:9px;overflow-x:auto;padding:14px 4px 10px;scroll-snap-type:x proximity}
+.day{flex:0 0 68px;scroll-snap-align:start;border-radius:14px;overflow:hidden;text-align:center;cursor:pointer;position:relative;
+  background:#f7f0dc;color:#2a1d0a;box-shadow:0 6px 16px rgba(0,0,0,.35);transition:all .3s ease}
+.day:before,.day:after{content:"";position:absolute;top:4px;width:7px;height:7px;border-radius:50%;background:#fff6d8;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.day:before{left:17px}.day:after{right:17px}
+.day .wd{display:block;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:11px 0 5px;color:#fff8e4;
+  background:linear-gradient(135deg,#3b2d7a,#1c2a73)}
+.day .num{display:block;font-family:"Cormorant Garamond",serif;font-size:31px;font-weight:700;line-height:1;margin-top:6px}
+.day .mon{display:block;font-size:12px;color:#6b5a3a;margin:1px 0 8px}
+.day.has .wd{background:linear-gradient(135deg,#fff0c4,var(--gold) 50%,var(--gold3));color:#2a1d0a}
+.day.has{box-shadow:0 0 18px rgba(227,189,106,.35),0 6px 16px rgba(0,0,0,.35)}
+.day.none{opacity:.38;cursor:default;filter:saturate(.4)}
+.day.none .mon:after{content:"\Aнет окон";white-space:pre;font-size:10px}
+.day.on{transform:translateY(-4px) scale(1.06);box-shadow:0 0 0 2px var(--gold2),0 0 30px rgba(248,226,166,.6)}
+
+.tz{margin-top:6px;padding:10px 14px;border-radius:14px;border:1px solid rgba(227,189,106,.45);background:rgba(227,189,106,.08);
+  text-align:center;font-size:13.5px;line-height:1.45}
+.tz b{color:var(--gold2)}
+
+/* время */
+.times{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.time{border-radius:16px;padding:12px 8px 10px;text-align:center;cursor:pointer;border:1px solid var(--line);position:relative;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02));transition:all .25s ease}
+.time:active{transform:scale(.97)}
+.time .t{display:block;font-family:"Cormorant Garamond",serif;font-size:30px;font-weight:700;color:var(--gold2);line-height:1}
+.time small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.time .loc{color:var(--gold)}
+.time:after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.18),transparent);animation:shine 4.5s ease-in-out infinite}
+@keyframes shine{0%,60%{left:-60%}100%{left:130%}}
+.empty{margin-top:14px;text-align:center;padding:18px 14px;border-radius:18px;border:1px dashed var(--line);color:var(--muted);font-size:14.5px;line-height:1.5}
+.empty .btn{margin-top:12px}
+
+/* кнопки */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;cursor:pointer;text-decoration:none;
+  font:600 15px Manrope,sans-serif;color:#24180a;padding:13px 24px;border-radius:999px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,#fff0c4,var(--gold) 45%,var(--gold3));
+  box-shadow:0 6px 22px rgba(227,189,106,.35), inset 0 1px 0 rgba(255,255,255,.6)}
+.btn:after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);animation:shine 3.5s ease-in-out infinite}
+.btn[disabled]{opacity:.6}
+.link{display:block;margin-top:12px;color:var(--muted);font-size:14px;background:none;border:none;cursor:pointer;width:100%;text-decoration:underline}
+
+/* перенос */
+.move{margin-top:18px;padding:12px 14px;border-radius:16px;border:1px solid rgba(248,226,166,.6);background:rgba(98,70,170,.22);text-align:center;font-size:14px;line-height:1.5}
+.move b{color:var(--gold2)}
+
+/* окно подтверждения */
+.sheet-bg{position:fixed;inset:0;z-index:30;background:rgba(3,6,26,.72);backdrop-filter:blur(3px);display:none;align-items:flex-end;justify-content:center}
+.sheet-bg.show{display:flex}
+.sheet{width:100%;max-width:480px;border-radius:26px 26px 0 0;padding:22px 20px 28px;text-align:center;
+  background:linear-gradient(180deg,#18245f,#0a1238);border-top:1px solid var(--gold);box-shadow:0 -10px 40px rgba(227,189,106,.25);animation:up .35s ease both}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.sheet h3{font-family:"Cormorant Garamond",serif;font-size:26px;color:var(--gold2)}
+.sheet .what{margin-top:8px;font-size:16px;line-height:1.55}
+.sheet .what b{color:var(--gold2)}
+.sheet .btn{margin-top:18px;width:100%}
+.sheet .warn{margin-top:12px;font-size:13.5px;color:#ffcf9a}
+
+/* успех */
+.done{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;
+  background:radial-gradient(circle at 50% 40%,#1c2a73 0%,#0a1238 45%,#03061a 85%)}
+.done.show{display:flex;animation:rise .7s ease both}
+.done svg{width:180px;height:196px}
+.done h2{font-family:"Cormorant Garamond",serif;font-size:38px;color:var(--gold2);text-shadow:0 0 18px rgba(248,226,166,.5);margin-top:8px}
+.done p{margin-top:10px;font-size:15.5px;line-height:1.55;max-width:340px}
+.done p b{color:var(--gold2)}
+.done .btn{margin-top:24px}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);z-index:50;max-width:92%;padding:12px 18px;border-radius:16px;
+  background:#2a1d0a;color:var(--gold2);border:1px solid var(--gold);font-size:14px;line-height:1.4;text-align:center;transition:all .4s ease;opacity:0;visibility:hidden}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible}
+.loading{text-align:center;margin-top:40px;color:var(--muted);font-style:italic}
+footer{text-align:center;margin-top:34px;color:var(--muted);font-size:12.5px}
+footer .serif{color:var(--gold2);font-size:18px;display:block}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<canvas id="dust"></canvas>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1c8"/><stop offset=".45" stop-color="#e8c272"/><stop offset="1" stop-color="#a8772a"/>
+    </linearGradient>
+    <linearGradient id="g-dress" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6dc9a"/><stop offset=".55" stop-color="#d9a94f"/><stop offset="1" stop-color="#9c6b22"/>
+    </linearGradient>
+    <radialGradient id="g-wing" cx=".35" cy=".35" r=".9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".45" stop-color="#cfe0ff" stop-opacity=".55"/><stop offset="1" stop-color="#e3bd6a" stop-opacity=".18"/>
+    </radialGradient>
+    <radialGradient id="g-glow"><stop offset="0" stop-color="#fff4cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff4cf" stop-opacity="0"/></radialGradient>
+    <symbol id="fairy" viewBox="0 0 230 250">
+      <!-- сияние -->
+      <circle cx="108" cy="110" r="78" fill="url(#g-glow)" opacity=".25"/>
+      <!-- крылья -->
+      <g class="wing l">
+        <path d="M104 96 C52 18, 8 46, 26 98 C38 132, 82 124, 104 102Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+        <path d="M100 104 C70 80 44 70 34 84 M100 104 C70 96 46 100 38 110" stroke="#f8e2a6" stroke-width=".8" fill="none" opacity=".7"/>
+        <path d="M102 110 C58 114, 36 162, 66 174 C90 182, 102 142, 104 114Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+      </g>
+      <g class="wing r">
+        <path d="M112 96 C164 18, 208 46, 190 98 C178 132, 134 124, 112 102Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+        <path d="M116 104 C146 80 172 70 182 84 M116 104 C146 96 170 100 178 110" stroke="#f8e2a6" stroke-width=".8" fill="none" opacity=".7"/>
+        <path d="M114 110 C158 114, 180 162, 150 174 C126 182, 114 142, 112 114Z" fill="url(#g-wing)" stroke="#f8e2a6" stroke-width="1.3"/>
+      </g>
+      <!-- волосы сзади -->
+      <path d="M84 60 C78 30, 138 26, 132 62 C136 84, 130 100, 122 96 C118 84, 98 84, 94 96 C84 100, 80 84, 84 60Z" fill="#6a2c1c"/>
+      <!-- шея -->
+      <rect x="104" y="76" width="8" height="10" rx="3" fill="#f6d8c2"/>
+      <!-- лицо -->
+      <ellipse cx="108" cy="60" rx="19" ry="20" fill="#f9e0cc"/>
+      <!-- чёлка и пучок -->
+      <circle cx="108" cy="34" r="10" fill="#7a3422"/>
+      <path d="M88 58 C88 36, 128 34, 128 58 C122 46, 112 44, 104 50 C98 46, 92 50, 88 58Z" fill="#7a3422"/>
+      <path d="M90 60 C86 72, 88 84, 84 90 M126 60 C130 72, 128 84, 132 90" stroke="#7a3422" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <!-- диадема -->
+      <path d="M108 22 L110 28 L116 28 L111 32 L113 38 L108 34 L103 38 L105 32 L100 28 L106 28Z" fill="#fff1c8" stroke="#e3bd6a" stroke-width=".8"/>
+      <!-- брови -->
+      <path d="M97 54 Q101 51 104 54 M112 54 Q115 51 119 54" stroke="#6a2c1c" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      <!-- глаза -->
+      <g class="blink"><ellipse cx="100.5" cy="61" rx="3" ry="3.6" fill="#2a1a3a"/><ellipse cx="115.5" cy="61" rx="3" ry="3.6" fill="#2a1a3a"/></g>
+      <circle cx="101.6" cy="59.6" r="1.1" fill="#fff"/><circle cx="116.6" cy="59.6" r="1.1" fill="#fff"/>
+      <path d="M96.5 58.5 L95 57 M98 57.4 L97.2 55.6 M119.5 58.5 L121 57 M118 57.4 L118.8 55.6" stroke="#2a1a3a" stroke-width="1" stroke-linecap="round"/>
+      <!-- румянец и улыбка -->
+      <circle cx="95" cy="68" r="3.8" fill="#f2a0a0" opacity=".55"/><circle cx="121" cy="68" r="3.8" fill="#f2a0a0" opacity=".55"/>
+      <path d="M103 70 Q108 74.5 113 70" stroke="#c9605a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <!-- платье -->
+      <path d="M99 86 Q108 82 117 86 L120 108 L104 108 L96 108Z" fill="url(#g-dress)"/>
+      <path d="M96 106 L120 106 C132 130, 146 158, 150 176 C128 186, 88 186, 66 176 C70 158, 84 130, 96 106Z" fill="url(#g-dress)"/>
+      <path d="M66 176 C74 168, 82 178, 90 170 C98 180, 106 170, 114 180 C122 170, 130 180, 138 170 C144 178, 150 176, 150 176" stroke="#fff1c8" stroke-width="1.6" fill="none" opacity=".8"/>
+      <circle cx="96" cy="140" r="1.6" fill="#fff"/><circle cx="118" cy="150" r="1.4" fill="#fff"/><circle cx="108" cy="126" r="1.2" fill="#fff"/><circle cx="128" cy="164" r="1.4" fill="#fff"/><circle cx="84" cy="164" r="1.2" fill="#fff"/>
+      <!-- пояс -->
+      <path d="M96 108 L120 108" stroke="#fff1c8" stroke-width="2.4"/>
+      <!-- ножки -->
+      <path d="M100 184 L96 210 M116 184 L120 208" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round"/>
+      <ellipse cx="95" cy="212" rx="5" ry="3" fill="#d9a94f"/><ellipse cx="121" cy="210" rx="5" ry="3" fill="#d9a94f"/>
+      <!-- левая рука -->
+      <path d="M99 92 C90 104, 84 112, 80 120" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      <!-- правая рука с палочкой -->
+      <g class="wand">
+        <path d="M117 92 C122 104, 124 112, 126 118" stroke="#f6d8c2" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+        <path d="M126 118 L172 70" stroke="url(#g-gold)" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="173" cy="66" r="18" fill="url(#g-glow)"/>
+        <path d="M173 52 L177 62 L188 63 L179 70 L182 81 L173 75 L164 81 L167 70 L158 63 L169 62Z" fill="#fff6d8" stroke="#e3bd6a"/>
+      </g>
+    </symbol>
+  
+  </defs>
+</svg>
+
+<main>
+  <header>
+    <svg class="hover" viewBox="0 0 230 250"><use href="#fairy"/></svg>
+    <h1 class="serif">Запись на консультацию</h1>
+    <div class="divider">✦ ✦ ✦</div>
+  </header>
+
+  <div id="move" class="move" style="display:none"></div>
+  <div id="loading" class="loading">Фея раскладывает окна…</div>
+
+  <div id="content" style="display:none">
+    <section class="me">
+      <div class="ring"><img src="img/hero.jpg" alt="Елена Васильева"></div>
+      <h2 class="serif">Елена Васильева</h2>
+      <div class="role">Специалист по налаживанию личной жизни и своего дела для женщины</div>
+      <div class="tagline serif">Помогаю решать проблемы на глубинном уровне: там, где обычные решения уже не работают</div>
+      <div class="me-card">
+        <p>Меня зовут Елена. Мой путь начался в 12 лет, когда я впервые взяла в руки карты. Сегодня я соединяю психотерапию, астрологию, таро и энергоработу, чтобы не просто анализировать ситуацию, а менять её на уровне энергий.</p>
+        <p>Ко мне приходят люди, которым кажется, что выхода нет. И каждый раз мы вместе находим способ изменить их реальность.</p>
+        <h4>Чем я могу помочь</h4>
+        <ul>
+          <li><b>Просмотр ситуации</b> — быстрый ответ на короткий вопрос</li>
+          <li><b>Расклады Таро</b> — глубокое исследование вашей ситуации</li>
+          <li><b>Разбор по звёздам</b> — карта вашей личности и судьбы</li>
+          <li><b>Авторские ритуалы</b> — когда ситуацию пора откорректировать</li>
+          <li><b>Личное сопровождение</b> — работа рядом с вами от начала до результата</li>
+        </ul>
+        <div class="chips"><span class="chip">💻 Zoom</span><span class="chip">💫 стоимость обсуждается лично</span></div>
+      </div>
+    </section>
+
+    <section class="step" id="step-day">
+      <div class="step-title">Выберите время для консультации<small>Сначала день, потом удобный час</small></div>
+      <div class="days" id="days"></div>
+      <div class="tz" id="tz"></div>
+      <div class="times" id="times"></div>
+      <div class="empty" id="empty" style="display:none"></div>
+    </section>
+  </div>
+
+  <footer><span class="serif">Помощник Феи</span>Елена Васильева</footer>
+</main>
+
+<div class="sheet-bg" id="sheet-bg" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet">
+    <h3>Записаться?</h3>
+    <div class="what" id="sheet-what"></div>
+    <div class="warn" id="sheet-warn" style="display:none"></div>
+    <button class="btn" id="sheet-go" onclick="doBook()">✨ Записаться</button>
+    <button class="link" onclick="closeSheet()">Выбрать другое время</button>
+  </div>
+</div>
+
+<div class="done" id="done">
+  <svg class="hover" viewBox="0 0 230 250"><use href="#fairy"/></svg>
+  <h2>Вы записаны ✨</h2>
+  <p id="done-text"></p>
+  <button class="btn" onclick="closeApp()">Вернуться в чат</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- золотая пыльца (как в приложении «Чем я могу помочь») ----------
+const cv=document.getElementById('dust'),cx=cv.getContext('2d');let W,H,P=[];
+function rs(){W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio;cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px'}
+rs();addEventListener('resize',rs);
+function mk(x,y,burst){const a=Math.random()*Math.PI*2,s=burst?(1+Math.random()*4):(.1+Math.random()*.35);
+  return{x:x??Math.random()*W,y:y??Math.random()*H,vx:Math.cos(a)*s*(burst?1:.4),vy:burst?Math.sin(a)*s:-(.05+Math.random()*.3),
+    r:(Math.random()<.12?1.6+Math.random()*1.6:.4+Math.random()*1.1)*devicePixelRatio,t:Math.random()*6.28,life:burst?1:-1,star:Math.random()<.06}}
+for(let i=0;i<150;i++)P.push(mk());
+function star(x,y,r){cx.beginPath();for(let i=0;i<4;i++){const a=i*Math.PI/2;cx.moveTo(x,y);cx.lineTo(x+Math.cos(a)*r*4,y+Math.sin(a)*r*4)}cx.lineWidth=r*.6;cx.stroke()}
+function loop(){cx.clearRect(0,0,W,H);
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx;p.y+=p.vy;p.t+=.04;
+    if(p.life>0){p.life-=.012;p.vy+=.02;if(p.life<=0){P.splice(i,1);continue}}
+    else if(p.y<-10){p.y=H+10;p.x=Math.random()*W}
+    const al=(p.life>0?p.life:(.35+.65*Math.abs(Math.sin(p.t))));
+    cx.fillStyle=`rgba(248,226,166,${al})`;cx.strokeStyle=`rgba(248,226,166,${al*.9})`;
+    cx.shadowColor='rgba(248,226,166,.9)';cx.shadowBlur=p.r*4;
+    cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);cx.fill();if(p.star)star(p.x,p.y,p.r)}
+  cx.shadowBlur=0;requestAnimationFrame(loop)}
+loop();
+function sprinkle(px,py,n){for(let i=0;i<n;i++)P.push(mk(px*devicePixelRatio,py*devicePixelRatio,true))}
+addEventListener('click',e=>sprinkle(e.clientX,e.clientY,14));
+// живые феи: копируем рисунок, чтобы крылышки махали
+const FAIRY=document.getElementById('fairy').innerHTML;
+document.querySelectorAll('use[href="#fairy"]').forEach(u=>{u.parentNode.innerHTML=FAIRY});
+
+// ---------- календарь ----------
+const TG=window.Telegram&&Telegram.WebApp;
+const Q=new URLSearchParams(location.search);
+const MOVE=+(Q.get('move')||0);
+const WD=['вс','пн','вт','ср','чт','пт','сб'];
+const MON=['янв.','февр.','марта','апр.','мая','июня','июля','авг.','сент.','окт.','нояб.','дек.'];
+const MONG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const WDF=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+const DUR={30:'30 минут',60:'1 час',90:'1,5 часа',120:'2 часа',180:'3 часа'};
+let DATA=null,day='',pick=null;
+
+function pd(iso){const[y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d)}
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function localTime(ts){return new Date(ts*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function toast(t){const el=document.getElementById('toast');el.innerHTML=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),3800)}
+function haptic(k){try{TG&&TG.HapticFeedback&&TG.HapticFeedback.impactOccurred(k||'light')}catch(e){}}
+// Киев и человек в одном часовом поясе?
+function sameTz(){if(!DATA||!DATA.slots.length)return true;return DATA.slots.every(s=>localTime(s.ts)===s.time)}
+
+async function load(){
+  try{
+    const r=await fetch('api/slots'+(MOVE?'?move='+MOVE:''),{cache:'no-store'});
+    DATA=await r.json();if(!DATA.ok)throw 0;
+  }catch(e){
+    document.getElementById('loading').innerHTML='Календарь открывается только из чата с ботом.<br><br><a class="btn" href="https://t.me/magessa777_bot?start=zapis">📅 Открыть в боте</a>';
+    return}
+  document.getElementById('loading').style.display='none';
+  document.getElementById('content').style.display='block';
+  if(DATA.move){const m=document.getElementById('move');m.style.display='block';
+    m.innerHTML=`↪️ Переносим вашу встречу: сейчас она <b>${esc(DATA.move.date)}, ${esc(DATA.move.time)}</b>.<br>Выберите новое время, и прежняя запись отменится сама.`}
+  drawDays();
+}
+
+function drawDays(){
+  const by={};DATA.slots.forEach(s=>(by[s.day]=by[s.day]||[]).push(s));
+  const keys=Object.keys(by).sort();
+  const box=document.getElementById('days'),empty=document.getElementById('empty');
+  if(!keys.length){
+    box.style.display='none';document.getElementById('tz').style.display='none';document.getElementById('times').innerHTML='';
+    empty.style.display='block';
+    empty.innerHTML='Свободных окон сейчас нет: Елена скоро откроет новые.<br>А пока напишите ей, и она подберёт для вас время.<br><a class="btn" href="https://t.me/magessa777_bot?start=ask">✉️ Написать Елене</a>';
+    return}
+  const start=pd(DATA.today),last=pd(keys[keys.length-1]);
+  const end=new Date(Math.max(last,new Date(start.getFullYear(),start.getMonth(),start.getDate()+6)));
+  if(!day||!by[day])day=keys[0];
+  let html='';
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+    const k=iso(d),has=!!by[k];
+    html+=`<div class="day ${has?'has':'none'}${k===day?' on':''}" ${has?`onclick="setDay('${k}',this)"`:''}><span class="wd">${WD[d.getDay()]}</span><span class="num">${d.getDate()}</span><span class="mon">${MON[d.getMonth()]}</span></div>`}
+  box.innerHTML=html;
+  const on=box.querySelector('.on');on&&setTimeout(()=>on.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}),200);
+  const tz=document.getElementById('tz');
+  tz.innerHTML=sameTz()?'🕯 Время указано <b>по Киеву</b>.'
+    :'🕯 Время указано <b>по Киеву</b>.<br>У вас другой часовой пояс: <b>ваше время</b> подписано под каждым окном.';
+  drawTimes(by[day]);
+}
+function setDay(k,el){day=k;haptic();drawDays();const r=el.getBoundingClientRect();sprinkle(r.left+r.width/2,r.top+20,16)}
+
+function drawTimes(list){
+  document.getElementById('times').innerHTML=list.map(s=>{
+    const loc=localTime(s.ts);
+    return `<div class="time" onclick="openSheet(${s.id},this)"><span class="t">${s.time}</span><small>${DUR[s.dur]||s.dur+' мин'}</small>${loc!==s.time?`<small class="loc">у вас ${loc}</small>`:''}</div>`}).join('');
+}
+
+function slotText(s){const d=pd(s.day);const loc=localTime(s.ts);
+  return `${WDF[d.getDay()]}, ${d.getDate()} ${MONG[d.getMonth()]}, <b>${s.time}</b> по Киеву${loc!==s.time?` (у вас ${loc})`:''}`}
+
+function openSheet(id,el){
+  pick=DATA.slots.find(s=>s.id===id);if(!pick)return;haptic('medium');
+  document.getElementById('sheet-what').innerHTML=`<b>Консультация с Еленой</b><br>${slotText(pick)}<br>${DUR[pick.dur]||pick.dur+' мин'} · Zoom`+
+    (MOVE?'<br><br>Прежняя запись отменится сама.':'');
+  const warn=document.getElementById('sheet-warn'),go=document.getElementById('sheet-go');
+  if(!(TG&&TG.initData)){warn.style.display='block';warn.innerHTML='Записаться можно только из чата с ботом. <a href="https://t.me/magessa777_bot?start=zapis" style="color:var(--gold2)">Открыть бота</a>';go.disabled=true}
+  else{warn.style.display='none';go.disabled=false}
+  go.textContent=MOVE?'✨ Перенести на это время':'✨ Записаться';
+  document.getElementById('sheet-bg').classList.add('show');
+}
+function closeSheet(){document.getElementById('sheet-bg').classList.remove('show')}
+
+async function doBook(){
+  const go=document.getElementById('sheet-go');if(go.disabled)return;go.disabled=true;go.textContent='Записываю…';
+  let res;
+  try{const r=await fetch('api/book',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({init:TG.initData,slot:pick.id,service:'',move:MOVE})});res=await r.json()}
+  catch(e){res={ok:false,err:'net'}}
+  if(res.ok){closeSheet();haptic('heavy');try{TG.HapticFeedback.notificationOccurred('success')}catch(e){}
+    document.getElementById('done-text').innerHTML=`<b>${esc(res.date)}, ${esc(res.time)}</b> по Киеву.<br><br>Подтверждение и ссылка на Zoom уже ждут вас в чате. Я напомню о встрече за сутки и за 30 минут до начала.`;
+    document.getElementById('done').classList.add('show');
+    for(let i=0;i<5;i++)setTimeout(()=>sprinkle(innerWidth*(.2+Math.random()*.6),innerHeight*(.25+Math.random()*.3),45),i*260);
+    return}
+  go.disabled=false;go.textContent=MOVE?'✨ Перенести на это время':'✨ Записаться';
+  const msg={taken:'Это время только что заняли 🙏 Выберите, пожалуйста, другое.',gone:'Это окно уже закрыто. Выберите другое время.',
+    late:'До этого окна осталось меньше часа, записаться на него уже нельзя. Выберите другое время.',
+    has:`Вы уже записаны: <b>${esc(res.date||'')}, ${esc(res.time||'')}</b>. Перенести или отменить встречу можно кнопками в чате.`,
+    auth:'Не получилось узнать вас. Закройте календарь и откройте его снова из чата с ботом.',
+    net:'Нет связи. Проверьте интернет и попробуйте ещё раз.'}[res.err]||'Что-то пошло не так. Попробуйте ещё раз.';
+  closeSheet();toast(msg);
+  if(['taken','gone','late'].includes(res.err)){const r=await fetch('api/slots',{cache:'no-store'});DATA=Object.assign(DATA,await r.json());drawDays()}
+}
+function closeApp(){if(TG&&TG.initData)TG.close();else location.href='https://t.me/magessa777_bot'}
+
+// ссылки внутри Telegram
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!TG||!TG.initData)return;
+  e.preventDefault();const h=a.href;if(h.startsWith('https://t.me/')){TG.openTelegramLink(h);setTimeout(()=>TG.close(),300)}else TG.openLink(h)});
+if(TG){TG.ready();TG.expand();try{TG.setHeaderColor('#070c2b');TG.setBackgroundColor('#03061a')}catch(e){}}
+load();
+</script>
+</body>
+</html>

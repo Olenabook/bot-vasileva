@@ -19,6 +19,7 @@ from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler,
                           MessageHandler, filters)
 
 import config
+import booking
 import db
 import secretary
 import texts as T
@@ -64,6 +65,9 @@ def btn(t, d):
     """Кнопка: ссылка, приложение «app:место» (открывает сайт на нужной услуге) или обычная кнопка."""
     if d.startswith("http"):
         return InlineKeyboardButton(t, url=d)
+    if d.startswith("zp:"):  # «📅 Записаться»: календарь записи (если домен в Railway ещё не сделан, пишем «скоро»)
+        u = booking.url(d[3:])
+        return InlineKeyboardButton(t, web_app=WebAppInfo(u)) if u else InlineKeyboardButton(t, callback_data="zpoff")
     if d.startswith("app:"):
         return InlineKeyboardButton(t, web_app=WebAppInfo(f"{config.WEBAPP_URL}?s={d[4:]}"))
     return InlineKeyboardButton(t, callback_data=d)
@@ -196,7 +200,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         total, _, _ = db.stats()
         if not config.is_admin(u.id):
             await notify_admins(context.bot, T.ADMIN_NEW_USER.format(who=who(u), src=esc(src or "напрямую"), total=total))
-    elif src not in ("karta", "pere"):  # по ссылке на прогноз или «Пересборку» сразу к делу, без «С возвращением»
+    elif src not in ("karta", "pere") and not src.startswith("zapis"):  # по ссылке на прогноз или «Пересборку» сразу к делу, без «С возвращением»
         await update.message.reply_text(T.WELCOME_BACK.format(name=esc(u.first_name)), parse_mode=HTML,
                                         reply_markup=kb_bottom(u.id))
     if not await gate_ok(context.bot, chat_id, u.id, src, is_new):
@@ -208,7 +212,7 @@ async def after_start(context, chat_id, uid, src, is_new):
     """Что делать после старта (и после подписки на канал): подарок новым и раздел по метке ?start=..."""
     if (is_new or src == "gift") and T.GIFT_FILE:
         await send_gift(context.bot, chat_id, uid)
-    if is_new and src not in ("karta", "pere"):
+    if is_new and src not in ("karta", "pere") and not src.startswith("zapis"):
         await context.bot.send_message(chat_id, T.KARTA_OFFER.format(year=T.KARTA_YEAR), parse_mode=HTML,
                                        reply_markup=kb([[(T.BTN_KARTA_GO, "karta")]]))
     # Метка ?start=... может сразу открывать раздел: ?start=p1 → продукт p1, ?start=ask → вопрос, ?start=about
@@ -226,6 +230,8 @@ async def after_start(context, chat_id, uid, src, is_new):
         await karta_choose(chat_id, context, uid)
     elif src == "pere":
         await pere_open(chat_id, context, uid)
+    elif src == "zapis" or src.startswith("zapis_"):  # запись через календарь, можно сразу с услугой: zapis_diag
+        await booking.send_invite(context.bot, chat_id, uid, src[6:])
 
 
 async def send_gift(bot, chat_id, uid):
@@ -279,6 +285,8 @@ async def show_products(chat_id, context, edit_msg=None, uid=0):
 async def show_product(chat_id, context, key, edit_msg=None, uid=0):
     name, text = T.PRODUCTS[key]
     rows = [[(T.BTN_WRITE_ME, f"write:{key}")], [(T.BTN_BACK, "products"), (T.BTN_HOME, "home")]]
+    if key in T.BOOK_SERVICES:  # запись через календарь
+        rows.insert(0, [(T.BTN_BOOK, f"zp:{key}")])
     if config.WEBAPP_URL:  # эта же услуга красиво, на сайте
         rows.insert(0, [(T.BTN_SEE_PRETTY, f"app:{key}")])
     if T.PRICES.get(key):
@@ -491,6 +499,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if launch and data.startswith("lc:"):
         await launch.on_callback(update, context, data)
+    elif data.startswith("bk:"):
+        await booking.person_callback(q, context, uid, chat_id, data)
+    elif data == "zpoff":
+        await context.bot.send_message(chat_id, T.BK_OFF, parse_mode=HTML, reply_markup=kb([[(T.BTN_WRITE_ME, "write:zapis")]]))
     elif data.startswith("sc:") and secretary.allowed(uid):
         await secretary.on_callback(q, context, uid, chat_id, data)
     elif data == "home":
@@ -1495,6 +1507,10 @@ async def post_init(app: Application):
             await app.bot.set_chat_menu_button(menu_button=MenuButtonWebApp(T.BTN_APP, WebAppInfo(config.WEBAPP_URL)))
         except Exception as e:
             log.warning("webapp menu button: %s", e)
+    try:
+        await booking.start_server(app)  # календарь записи (адрес из Railway → Generate Domain)
+    except Exception as e:
+        log.warning("booking server: %s", e)
     await set_commands(app.bot)  # после кнопки приложения: у админов на этом месте «Меню» с командами
     if not db_on_disk():
         await notify_admins(app.bot, T.DISK_WARN)
@@ -1527,6 +1543,7 @@ def main():
     app.job_queue.run_repeating(report_job, interval=600, first=60)  # отчёт в 7:00 (T.REPORT_HOUR), один раз в день
     app.job_queue.run_repeating(backup_job, interval=300, first=90)  # копия базы в 03:00 по Киеву администратору
     app.job_queue.run_repeating(pere_spring_job, interval=600, first=120)  # письма «Пересборки» 1 марта 2027
+    app.job_queue.run_repeating(booking.book_job, interval=60, first=50)  # напоминания людям: за сутки и за 30 минут
     app.job_queue.run_repeating(secretary.sec_job, interval=60, first=45)  # секретарь: утро, напоминания, вечер
     app.add_error_handler(on_error)
     log.info("Бот запускается")

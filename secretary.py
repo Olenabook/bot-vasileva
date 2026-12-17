@@ -198,6 +198,10 @@ def day_body(uid, d, with_tails=False):
         parts.append(T.SEC_TASKS + "\n" + "\n".join(line(t) for t in tasks))
     if not parts:
         parts.append(T.SEC_DAY_EMPTY)
+    import booking
+    wins = booking.day_windows(ds(d))
+    if wins:
+        parts.append(T.SEC_DAY_WINDOWS + "\n" + "\n".join(f"• {w}" for w in wins))
     tl = tails(uid) if with_tails else []
     if tl:
         parts.append(T.SEC_TAILS + "\n" + "\n".join(line(t, with_day=True) for t in tl))
@@ -238,7 +242,7 @@ async def show_main(bot, chat_id, uid, q=None):
         summary = T.SEC_SUM_EMPTY
     rows = [[(T.SEC_B_TODAY, f"sc:d:{ds(today())}"), (T.SEC_B_WEEK, "sc:w")],
             [(T.SEC_B_FREE, "sc:f"), (T.SEC_B_ADD, "sc:a")],
-            [(T.SEC_B_SET, "sc:s")], [(T.BTN_HOME, "home")]]
+            [(T.SEC_B_WINDOWS, "sc:o")], [(T.SEC_B_SET, "sc:s")], [(T.BTN_HOME, "home")]]
     await show(bot, chat_id, T.SEC_MAIN.format(summary=summary), kb(rows), q)
 
 
@@ -327,20 +331,25 @@ async def add_next(bot, chat_id, uid, q=None):
         await show(bot, chat_id, T.SEC_ADD_KIND, kb(rows), q)
     elif not dr.get("day"):
         rows = day_buttons("sc:y:", "sc:yx") + [[(T.BTN_CANCEL, "sc:m")]]
-        await show(bot, chat_id, T.SEC_ADD_DAY, kb(rows), q)
-    elif dr["kind"] == "m" and dr.get("h") is None:
+        await show(bot, chat_id, T.SEC_WIN_DAY if dr["kind"] == "w" else T.SEC_ADD_DAY, kb(rows), q)
+    elif dr["kind"] in ("m", "w") and dr.get("h") is None:
         hours = list(range(7, 22))
         rows = [[(f"{h:02d}", f"sc:h:{h}") for h in hours[i:i + 5]] for i in range(0, len(hours), 5)]
         rows.append([(T.BTN_CANCEL, "sc:m")])
         await show(bot, chat_id, T.SEC_ASK_HOUR.format(day=day_label(sd(dr["day"]))), kb(rows), q)
-    elif dr["kind"] == "m" and dr.get("mi") is None:
+    elif dr["kind"] in ("m", "w") and dr.get("mi") is None:
         h = dr["h"]
         rows = [[(f"{h:02d}:{m:02d}", f"sc:n:{m}") for m in (0, 15, 30, 45)], [(T.BTN_BACK, "sc:hb"), (T.BTN_CANCEL, "sc:m")]]
         await show(bot, chat_id, T.SEC_ASK_MIN, kb(rows), q)
-    elif dr["kind"] == "m" and dr.get("dur") is None:
+    elif dr["kind"] in ("m", "w") and dr.get("dur") is None:
         rows = [[(T.SEC_DURS[x], f"sc:u:{x}") for x in DURS[:3]], [(T.SEC_DURS[x], f"sc:u:{x}") for x in DURS[3:]],
                 [(T.BTN_BACK, "sc:nb"), (T.BTN_CANCEL, "sc:m")]]
-        await show(bot, chat_id, T.SEC_ASK_DUR.format(time=hm(dr["h"] * 60 + dr["mi"])), kb(rows), q)
+        ask = T.SEC_ASK_WDUR if dr["kind"] == "w" else T.SEC_ASK_DUR
+        await show(bot, chat_id, ask.format(time=hm(dr["h"] * 60 + dr["mi"])), kb(rows), q)
+    elif dr["kind"] == "w":  # окно для записи готово: сразу видно в календаре
+        import booking
+        draft(uid, {})
+        await booking.window_saved(bot, chat_id, uid, dr["day"], dr["h"] * 60 + dr["mi"], dr["dur"], q)
     elif dr.get("edit"):  # меняли только время у готовой записи
         iid = dr["edit"]
         draft(uid, {})
@@ -440,7 +449,10 @@ async def on_callback(q, context, uid, chat_id, data):
     p = data.split(":")
     cmd, a = p[1], (p[2] if len(p) > 2 else "")
     try:
-        if cmd == "m":
+        if cmd in ("o", "oa", "oi", "od", "ody", "oc", "ocy", "oz", "zl", "zx"):  # окна для записи (booking.py)
+            import booking
+            await booking.sec_callback(q, context, uid, chat_id, cmd, a, p)
+        elif cmd == "m":
             draft(uid, {})
             await show_main(bot, chat_id, uid, q)
         elif cmd == "d":
@@ -574,6 +586,10 @@ async def on_text(context, msg, uid, state_value):
     text = (msg.text or "").strip()
     if not text:
         await msg.reply_text(T.SEC_VOICE)
+        return True
+    if state_value == "sec:zoom" or state_value.startswith("sec:zoom1:"):
+        import booking
+        await booking.sec_text(context, msg, uid, state_value, text)
         return True
     if state_value in ("sec:date",) or state_value.startswith("sec:mv:"):
         d = parse_day(text)
