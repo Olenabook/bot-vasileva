@@ -44,7 +44,8 @@ def url(service="", move=0):
 
 
 def owner():
-    return min(config.SECRETARY_IDS) if config.SECRETARY_IDS else (config.ADMIN_IDS[0] if config.ADMIN_IDS else 0)
+    """Чей секретарь получает записи людей: первый номер в SECRETARY_ID (Елена)."""
+    return config.SECRETARY_IDS[0] if config.SECRETARY_IDS else (config.ADMIN_IDS[0] if config.ADMIN_IDS else 0)
 
 
 def esc(s):
