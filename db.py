@@ -30,6 +30,12 @@ def init():
             id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, day TEXT, start INTEGER, dur INTEGER,
             text TEXT, done INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, created INTEGER)""")
         c.execute("CREATE INDEX IF NOT EXISTS sec_items_day ON sec_items (owner, day)")
+        # Окна для записи через календарь (booking.py): status free = свободно, booked = кто-то записался
+        c.execute("""CREATE TABLE IF NOT EXISTS slots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, start INTEGER, dur INTEGER, status TEXT,
+            uid INTEGER, name TEXT, username TEXT, service TEXT, item_id INTEGER, zoom TEXT,
+            r24 INTEGER DEFAULT 0, r30 INTEGER DEFAULT 0, booked_at INTEGER, created INTEGER)""")
+        c.execute("CREATE INDEX IF NOT EXISTS slots_day ON slots (day, status)")
 
 
 def touch_user(uid, name, username, src=""):
