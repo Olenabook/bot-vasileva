@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Запись к Елене · Помощник Феи</title>
+<title>Запись на консультацию · Елена Васильева</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- Календарь записи. Открывает его бот (адрес Railway /zapis), окна берёт из бота: /api/slots, запись: /api/book.
@@ -48,25 +48,25 @@ h1{font-size:34px;color:var(--gold2);font-weight:600;letter-spacing:.3px;text-sh
   text-shadow:0 0 14px rgba(248,226,166,.35)}
 .step-title small{display:block;font-family:Manrope,sans-serif;font-style:normal;font-size:12.5px;color:var(--muted);font-weight:500;margin-top:2px;text-shadow:none}
 
-/* услуги */
-.svcs{display:flex;gap:10px;overflow-x:auto;padding:12px 2px 6px;scroll-snap-type:x mandatory;scrollbar-width:none}
-.svcs::-webkit-scrollbar,.days::-webkit-scrollbar{display:none}
-.svc{flex:0 0 138px;scroll-snap-align:start;border-radius:18px;border:1px solid var(--line);overflow:hidden;cursor:pointer;
-  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015));transition:all .35s ease;position:relative}
-.svc img{width:100%;height:92px;object-fit:cover;display:block;opacity:.85;transition:opacity .35s}
-.svc b{display:block;font-family:"Cormorant Garamond",serif;font-size:18px;line-height:1.05;color:var(--gold2);padding:8px 10px 10px}
-.svc.on{border-color:var(--gold2);box-shadow:0 0 0 1px var(--gold2),0 0 26px rgba(227,189,106,.45);transform:translateY(-2px)}
-.svc.on img{opacity:1}
-.svc.on:after{content:"✦";position:absolute;top:6px;right:8px;color:var(--gold2);text-shadow:0 0 8px #fff6d8;font-size:15px}
-.svc-card{margin-top:10px;padding:14px 16px;border-radius:18px;border:1px solid var(--line);background:var(--card);display:none}
-.svc-card.show{display:block;animation:rise .5s ease both}
-.svc-card h3{font-family:"Cormorant Garamond",serif;font-size:23px;color:var(--gold2);line-height:1.1}
-.svc-card p{margin-top:4px;font-size:14.5px;line-height:1.5}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+/* кто я */
+.me{text-align:center;margin-top:10px}
+.ring{width:150px;height:150px;margin:6px auto 0;border-radius:50%;padding:5px;
+  background:conic-gradient(from 0deg,var(--gold3),var(--gold2),var(--gold),var(--gold3),var(--gold2),var(--gold3));
+  box-shadow:0 0 45px rgba(227,189,106,.4),0 0 90px rgba(98,70,170,.35)}
+.ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid var(--bg1)}
+.me h2{font-size:30px;color:var(--gold2);margin-top:12px;font-weight:600}
+.role{color:var(--muted);font-size:13.5px;letter-spacing:.3px;margin-top:2px}
+.tagline{font-size:21px;font-style:italic;line-height:1.3;margin:12px 6px 0;color:var(--text)}
+.me-card{margin-top:16px;padding:16px;border-radius:20px;border:1px solid var(--line);text-align:left;font-size:14.5px;line-height:1.6;
+  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015))}
+.me-card p+p{margin-top:10px}
+.me-card h4{color:var(--gold);font-size:12.5px;text-transform:uppercase;letter-spacing:1.2px;margin:16px 0 6px}
+.me-card ul{list-style:none}
+.me-card li{padding-left:22px;position:relative;margin:6px 0}
+.me-card li:before{content:"✦";position:absolute;left:2px;color:var(--gold);font-size:12px;top:2px}
+.me-card li b{color:var(--gold2);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .chip{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid rgba(227,189,106,.5);color:var(--gold2);background:rgba(227,189,106,.08)}
-.hint-pick{text-align:center;color:var(--muted);font-size:13.5px;margin-top:8px}
-.shake{animation:shake .5s}
-@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 
 /* дни: листки календаря */
 .days{display:flex;gap:9px;overflow-x:auto;padding:14px 4px 10px;scroll-snap-type:x proximity}
@@ -224,27 +224,36 @@ footer .serif{color:var(--gold2);font-size:18px;display:block}
 <main>
   <header>
     <svg class="hover" viewBox="0 0 230 250"><use href="#fairy"/></svg>
-    <h1 class="serif">Запись к Елене</h1>
+    <h1 class="serif">Запись на консультацию</h1>
     <div class="divider">✦ ✦ ✦</div>
-    <div class="sub">Выберите услугу, день и удобное время</div>
   </header>
 
   <div id="move" class="move" style="display:none"></div>
   <div id="loading" class="loading">Фея раскладывает окна…</div>
 
   <div id="content" style="display:none">
-    <section class="step" id="step-svc">
-      <div class="step-title">С чем вы придёте?<small>Нажмите на услугу</small></div>
-      <div class="svcs" id="svcs"></div>
-      <div class="svc-card" id="svc-card">
-        <h3 id="svc-title"></h3>
-        <p id="svc-sub"></p>
+    <section class="me">
+      <div class="ring"><img src="img/hero.jpg" alt="Елена Васильева"></div>
+      <h2 class="serif">Елена Васильева</h2>
+      <div class="role">Специалист по налаживанию личной жизни и своего дела для женщины</div>
+      <div class="tagline serif">Помогаю решать проблемы на глубинном уровне: там, где обычные решения уже не работают</div>
+      <div class="me-card">
+        <p>Меня зовут Елена. Мой путь начался в 12 лет, когда я впервые взяла в руки карты. Сегодня я соединяю психотерапию, астрологию, таро и энергоработу, чтобы не просто анализировать ситуацию, а менять её на уровне энергий.</p>
+        <p>Ко мне приходят люди, которым кажется, что выхода нет. И каждый раз мы вместе находим способ изменить их реальность.</p>
+        <h4>Чем я могу помочь</h4>
+        <ul>
+          <li><b>Просмотр ситуации</b> — быстрый ответ на короткий вопрос</li>
+          <li><b>Расклады Таро</b> — глубокое исследование вашей ситуации</li>
+          <li><b>Разбор по звёздам</b> — карта вашей личности и судьбы</li>
+          <li><b>Авторские ритуалы</b> — когда ситуацию пора откорректировать</li>
+          <li><b>Личное сопровождение</b> — работа рядом с вами от начала до результата</li>
+        </ul>
         <div class="chips"><span class="chip">💻 Zoom</span><span class="chip">💫 стоимость обсуждается лично</span></div>
       </div>
     </section>
 
     <section class="step" id="step-day">
-      <div class="step-title">Выберите день и время</div>
+      <div class="step-title">Выберите время для консультации<small>Сначала день, потом удобный час</small></div>
       <div class="days" id="days"></div>
       <div class="tz" id="tz"></div>
       <div class="times" id="times"></div>
@@ -309,7 +318,7 @@ const MON=['янв.','февр.','марта','апр.','мая','июня','и�
 const MONG=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WDF=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
 const DUR={30:'30 минут',60:'1 час',90:'1,5 часа',120:'2 часа',180:'3 часа'};
-let DATA=null,svc=Q.get('s')||'',day='',pick=null;
+let DATA=null,day='',pick=null;
 
 function pd(iso){const[y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d)}
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -330,21 +339,9 @@ async function load(){
   document.getElementById('loading').style.display='none';
   document.getElementById('content').style.display='block';
   if(DATA.move){const m=document.getElementById('move');m.style.display='block';
-    m.innerHTML=`↪️ Переносим вашу встречу: сейчас она <b>${esc(DATA.move.date)}, ${esc(DATA.move.time)}</b>.<br>Выберите новое время, и прежняя запись отменится сама.`;
-    if(!svc)svc=DATA.move.service||''}
-  if(!DATA.services.some(s=>s.key===svc))svc='';
-  drawSvcs();drawDays();
+    m.innerHTML=`↪️ Переносим вашу встречу: сейчас она <b>${esc(DATA.move.date)}, ${esc(DATA.move.time)}</b>.<br>Выберите новое время, и прежняя запись отменится сама.`}
+  drawDays();
 }
-
-function drawSvcs(){
-  const box=document.getElementById('svcs');
-  box.innerHTML=DATA.services.map(s=>`<div class="svc${s.key===svc?' on':''}" onclick="setSvc('${s.key}',this)"><img src="${s.img}" alt=""><b>${esc(s.title)}</b></div>`).join('');
-  const card=document.getElementById('svc-card'),s=DATA.services.find(x=>x.key===svc);
-  if(s){document.getElementById('svc-title').textContent=s.title;document.getElementById('svc-sub').textContent=s.sub;card.classList.add('show');
-    const on=box.querySelector('.on');on&&on.scrollIntoView({inline:'center',block:'nearest'})}
-  else card.classList.remove('show');
-}
-function setSvc(k,el){svc=k;haptic();drawSvcs();const r=el.getBoundingClientRect();sprinkle(r.left+r.width/2,r.top+30,22)}
 
 function drawDays(){
   const by={};DATA.slots.forEach(s=>(by[s.day]=by[s.day]||[]).push(s));
@@ -381,11 +378,8 @@ function slotText(s){const d=pd(s.day);const loc=localTime(s.ts);
   return `${WDF[d.getDay()]}, ${d.getDate()} ${MONG[d.getMonth()]}, <b>${s.time}</b> по Киеву${loc!==s.time?` (у вас ${loc})`:''}`}
 
 function openSheet(id,el){
-  if(!svc){toast('Сначала выберите услугу ✨');const b=document.getElementById('step-svc');b.scrollIntoView({behavior:'smooth',block:'start'});
-    const c=document.getElementById('svcs');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');return}
   pick=DATA.slots.find(s=>s.id===id);if(!pick)return;haptic('medium');
-  const s=DATA.services.find(x=>x.key===svc);
-  document.getElementById('sheet-what').innerHTML=`<b>${esc(s.title)}</b><br>${slotText(pick)}<br>${DUR[pick.dur]||pick.dur+' мин'} · Zoom`+
+  document.getElementById('sheet-what').innerHTML=`<b>Консультация с Еленой</b><br>${slotText(pick)}<br>${DUR[pick.dur]||pick.dur+' мин'} · Zoom`+
     (MOVE?'<br><br>Прежняя запись отменится сама.':'');
   const warn=document.getElementById('sheet-warn'),go=document.getElementById('sheet-go');
   if(!(TG&&TG.initData)){warn.style.display='block';warn.innerHTML='Записаться можно только из чата с ботом. <a href="https://t.me/magessa777_bot?start=zapis" style="color:var(--gold2)">Открыть бота</a>';go.disabled=true}
@@ -399,7 +393,7 @@ async function doBook(){
   const go=document.getElementById('sheet-go');if(go.disabled)return;go.disabled=true;go.textContent='Записываю…';
   let res;
   try{const r=await fetch('api/book',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({init:TG.initData,slot:pick.id,service:svc,move:MOVE})});res=await r.json()}
+      body:JSON.stringify({init:TG.initData,slot:pick.id,service:'',move:MOVE})});res=await r.json()}
   catch(e){res={ok:false,err:'net'}}
   if(res.ok){closeSheet();haptic('heavy');try{TG.HapticFeedback.notificationOccurred('success')}catch(e){}
     document.getElementById('done-text').innerHTML=`<b>${esc(res.date)}, ${esc(res.time)}</b> по Киеву.<br><br>Подтверждение и ссылка на Zoom уже ждут вас в чате. Я напомню о встрече за сутки и за 30 минут до начала.`;
