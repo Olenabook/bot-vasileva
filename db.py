@@ -25,6 +25,11 @@ def init():
             joined INTEGER, last_seen INTEGER, blocked INTEGER DEFAULT 0)""")
         c.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)")
         c.execute("CREATE TABLE IF NOT EXISTS events (user_id INTEGER, ev TEXT, extra TEXT, at INTEGER)")
+        # Секретарь Елены (secretary.py): встречи (start = минуты от полуночи) и дела (start пустой)
+        c.execute("""CREATE TABLE IF NOT EXISTS sec_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, day TEXT, start INTEGER, dur INTEGER,
+            text TEXT, done INTEGER DEFAULT 0, reminded INTEGER DEFAULT 0, created INTEGER)""")
+        c.execute("CREATE INDEX IF NOT EXISTS sec_items_day ON sec_items (owner, day)")
 
 
 def touch_user(uid, name, username, src=""):
